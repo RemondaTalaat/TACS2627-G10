@@ -1,0 +1,15 @@
+# Expected log of S2 (E1; P1, P3). Written from its description in TEST.md,
+# section 2; never from the program's output. The whole log is short, so it is
+# given in full. Nothing follows the stop: B, queued, never enters.
+In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+In(B, Job)
+Out(B, Request)
+In(A, InZone)
+Out(A, StartTimer(5000))
+t1: LockIn(CurtainBroken)
+LockOut(Stop(A))
+Out(A, Stop)                within 1000 of t1     # P3: STOP_LIMIT
+Out(A, StopTimer)

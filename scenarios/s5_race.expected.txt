@@ -1,0 +1,24 @@
+# Expected log of S5: one line per arrow, in order; "..." stands for any number
+# of lines, and "or" separates the two alternatives (the log must match one).
+# Written from its description in TEST.md, section 2; never from the program's
+# output. Only the grant/release landmarks are pinned; the rest is left open,
+# because the two cycles' own messages are well apart but the initial race is
+# not. P1 is checked separately over the whole log.
+
+# A's request arrives first
+...                     # both robots dispatched, both requests reach the coordinator
+LockOut(Granted(A))
+...                     # A enters, works and leaves
+Out(A, Release)
+LockOut(Granted(B))
+...                     # B enters, works and leaves
+Out(B, Release)
+or
+# B's request arrives first
+...                     # both robots dispatched, both requests reach the coordinator
+LockOut(Granted(B))
+...                     # B enters, works and leaves
+Out(B, Release)
+LockOut(Granted(A))
+...                     # A enters, works and leaves
+Out(A, Release)

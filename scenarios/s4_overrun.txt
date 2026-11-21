@@ -1,0 +1,5 @@
+# S4: robot A's work runs longer than MAX_DWELL, so A leaves on its dwell timer
+# before the job is done (auto-leave, P4). No emergency, no other robot.
+travel = 1000
+work = 7000
+dispatch a at 0

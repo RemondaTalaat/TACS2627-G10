@@ -1,0 +1,25 @@
+# Expected log of S6 (J3; P2): two cycles of A, each from Job to Release.
+# Written from its description in TEST.md, section 2; never from the program's
+# output.
+t1: In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+In(A, InZone)               within 11000 of t1    # P2: GRANT_LIMIT
+Out(A, StartTimer(5000))
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))
+In(A, Clear)
+Out(A, Release)
+t2: In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+In(A, InZone)               within 11000 of t2    # P2: GRANT_LIMIT
+Out(A, StartTimer(5000))
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))
+In(A, Clear)
+Out(A, Release)

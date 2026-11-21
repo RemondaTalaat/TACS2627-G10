@@ -1,0 +1,6 @@
+# S6: robot A does two jobs in a row. A is dispatched again after it has
+# finished the first and returned to Idle. Robot B is never used.
+travel = 1000
+work = 500
+dispatch a at 0
+dispatch a at 4000

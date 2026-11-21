@@ -1,0 +1,7 @@
+# S1, the main scenario: robot A does a job; robot B is dispatched while A is
+# still in the zone, so B waits for the zone and takes it once A has left.
+# Compare the log with the sequence diagram in SPEC.md, section 3.2.
+travel = 1000
+work = 500
+dispatch a at 0
+dispatch b at 2000

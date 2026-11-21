@@ -1,0 +1,7 @@
+# S5: both robots are dispatched at the same instant, so their requests race to
+# the coordinator. One wins and does its job, then the other. Run 10 times; the
+# expected log allows either order (TEST.md, section 3.4).
+travel = 1000
+work = 500
+dispatch a at 0
+dispatch b at 0

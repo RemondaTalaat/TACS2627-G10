@@ -1,0 +1,8 @@
+# S2: the light curtain is broken while robot A is in the zone. A is stopped
+# within STOP_LIMIT and the coordinator latches Emergency; robot B, queued,
+# is never granted the zone. work is long so A is still working at the break.
+travel = 1000
+work = 5000
+dispatch a at 0
+dispatch b at 500
+curtain at 1500

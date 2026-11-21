@@ -1,0 +1,234 @@
+# Two-robot work-zone controller: test plan
+
+How the specification in [SPEC.md](SPEC.md) is verified: what is tested, and
+when it is enough (sections 1 and 2, independent of the language), and how the
+tests are built, in Python (section 3). Ids (J1, A1, E1, P1, D1, T1, S1, …)
+refer to SPEC.md and to the scenarios below. Each test is a scenario, run on
+the real threads: a text file saying what the operator does and what goes
+wrong, and an expected log, the messages the system must log, written from the
+specification.
+
+
+## 1. Criteria
+
+The tests are adequate when:
+
+1. **Coverage.** The scenarios exercise every journey (J1 to J4), the
+   alternative and exception flows (A1, E1), and every state-machine transition
+   (T1 to T7 of the robot, T10 to T14 of the coordinator), as section 2 shows.
+2. **Requirements verification.** Every property (P1 to P4) is challenged by at
+   least one scenario. The actual logs match the expected logs, timing bounds
+   included, and the expected logs are written from the specification, never
+   from the program's output: when they differ, the specification decides
+   whether the code or the specification is wrong. P1 is also checked over each
+   whole log, since a gap (`...`) in an expected log may hide a violation.
+3. **Design conformance.** The decision functions (`on_input`) are reviewed
+   against their state machines (SPEC.md, section 3.3): every transition, with
+   its guard, outputs and next state; nothing more; and every other event
+   ignored (the sneak paths). The expected logs also check the protocol between
+   the components. The review is repeated after every change to a state machine
+   or its code.
+4. **Concurrency.** S5 runs 10 times, to exercise competing requests: every run
+   must match one of the outcomes allowed.
+
+**Limitations.** Passing these tests is evidence that the tested scenarios are
+right, not proof for every interleaving of the threads. In version 1 only the
+broken curtain is simulated as a fault; a drive that fails to confirm a move
+(P5) is a planned refinement, and lost or duplicated messages and other sensor
+faults are not simulated. A message out of protocol in a part of the log that
+an expected log skips (`...`) may go unseen, unless it also breaks P1.
+
+
+## 2. Test scenarios
+
+Each scenario has a scenario file and an expected log in `scenarios/`, in the
+format of section 3.3; times are as on a real cell. Only S1 has a sequence
+diagram (SPEC.md, section 3.2); the others are described here in enough detail
+to write their expected logs. Each name gives the journeys and flows it runs,
+then the properties it challenges.
+
+| # | Scenario | What happens | Inputs | Expected log | New transitions |
+|---|---|---|---|---|---|
+| S1 | Main scenario (J1, J4; P1, P2, P4) | Robot A does a job; robot B is dispatched while A is still in the zone, so B's request is queued and granted once A has left. | A at 0, B at 2000; travel 1 s, work 0.5 s | all of it, as in the sequence diagram of SPEC.md, section 3.2 | T1-T4, T6, T10-T13 |
+| S2 | Curtain broken while A is in the zone (E1; P1, P3) | A enters the zone; while it is working, the light curtain is broken. The coordinator stops A within `STOP_LIMIT` and latches `Emergency`; robot B, queued, is never granted the zone. | A at 0, B at 0.5 s; work 5 s; curtain at 1.5 s | the end: A in the zone, B queued, curtain broken, A stopped; nothing after | T7, T14 |
+| S4 | Work runs past `MAX_DWELL` (J1, A1; P4) | A's job takes longer than `MAX_DWELL`, so A leaves on its dwell timer before the work is done, with no emergency; the job is left unfinished. | A at 0; work 7 s | the end: A in the zone, its dwell timer fires `MAX_DWELL` later, and a normal leave | T5 |
+| S5 | Two robots dispatched at once (J1, J2, J4; P1, P2) | A and B are dispatched at the same instant, so their requests race to the coordinator. One wins, does its job and releases; then the other. If A wins: A's cycle, then B's. If B wins, the mirror image. | A at 0, B at 0; travel 1 s, work 0.5 s; run 10 times | one of two alternatives, mirror images; how often each happened is reported | none |
+| S6 | A robot does two jobs in a row (J3; P2) | A is dispatched, does its job and returns to `Idle`; then it is dispatched again and takes the zone a second time. B is never used. | A at 0, A at 4 s; travel 1 s, work 0.5 s | all of it: two cycles of A, each from `Job` to `Release` | none |
+
+To test more, add a scenario file and its expected log: one test runs every
+file in the folder.
+
+Each transition has an id in SPEC.md, section 3.3: T1 to T7 for the robot
+(T8, T9 reserved for the deferred movement-timeout fault, P5), T10 to T14 for
+the coordinator. The last column gives the transitions each scenario adds to
+those before it: together, S1, S2 and S4 take all of version 1's transitions,
+and every state is reached (`Stopped` and `Emergency` only by S2). S5 and S6
+add no transition; they add journeys and concurrency. The coverage is designed,
+not measured: each expected log names the messages of the transitions its
+scenario adds, so a scenario that missed one would fail.
+
+### Planned fault scenario (week 3, with P5)
+
+| # | Scenario | What happens | New transitions |
+|---|---|---|---|
+| S3 | A drive fails to confirm a move (E1; P5) | A is granted the zone and starts moving in, but its *in zone* sensor never reports; on `MOVE_TIMEOUT` the controller raises the alarm and keeps the zone. | T8 (and T9 for a stuck exit) |
+
+
+## 3. Test implementation
+
+### 3.1 Test architecture
+
+The tests drive the system from outside, as the operator would, and judge it
+only by its log. One test runs every scenario file through the test driver,
+checks P1 over the log, and has the provided tool,
+[`tracecheck`](tracecheck/README.md), compare it with the expected log.
+
+```mermaid
+sequenceDiagram
+    participant T as test_scenarios
+    participant F as scenarios/
+    participant R as ScenarioRunner
+    participant C as Cell
+    participant X as RunContext
+    participant K as tracecheck
+    loop each scenario file
+        T->>F: read s1_main.txt, s1_main.expected.txt
+        T->>R: run(scenario, speed)
+        R->>C: start(timing, hardware config, context)
+        loop the operator, on the test's thread
+            R->>C: Dispatch to a robot's hardware; CurtainBroken to the coordinator
+            C->>X: log every message, with its time
+        end
+        R->>C: stop()
+        X-->>R: the log
+        R-->>T: the log
+        Note over T: check P1 over the whole log<br/>write the actual log to tests/actuals/
+        T->>K: expected log, actual log
+        K-->>T: ok, or where they differ
+    end
+```
+
+| Part | Where | Responsibility |
+|---|---|---|
+| The scenarios | `scenarios/` | a scenario file and an expected log for each scenario (section 3.3) |
+| The test | `tests/test_scenarios.py`: `test_every_scenario_file` | runs every scenario file through the test driver; checks P1 over the whole log (`both_in_zone`), since an expected log with gaps cannot; writes the actual log to `tests/actuals/`, and runs `tracecheck` on it; reports which alternative each run of S5 matched |
+| The test driver | `tests/scenario_runner.py` | reads a scenario file into a `Scenario` (dispatches, curtain, times); `run(scenario, speed)` starts the cell with its times divided by `speed`, plays the operator on the calling thread, stops the cell, and returns the log in the cell's time |
+| The checker | `tracecheck/tracecheck.py` | compares an actual log with its expected log, in order and within the time bounds, and says where they differ (Python 3.8+, standard library only) |
+| Run every test | `pytest` (and `ruff check .`, `mypy src tests`) | one command runs every scenario; the linters report no warnings |
+
+The system is in `src/cell/`; the test and the test driver in `tests/`. They
+use the system only through `Cell.start`, `stop` and the messages; the system
+never uses them (SPEC.md, section 3.4). The checker can also be run by hand:
+`python tracecheck/tracecheck.py --dir scenarios tests/actuals`.
+
+### 3.2 The fake environment
+
+The test driver plays the operator, on the test's thread. It dispatches jobs to
+the robots' hardware (`Dispatch`), which passes each on to its controller as
+`Job`, and it breaks the curtain by sending `CurtainBroken` to the coordinator
+(SPEC.md, D11). The robots' hardware is a fake that is part of the system
+(SPEC.md, D3): on `Move(In)`/`Move(Out)` it takes `TRAVEL` and then reports
+`InZone`/`Clear`; after entering, it runs the job for `WORK_TIME` and reports
+`Done`; on `Stop` it halts and cancels any pending `Done`; unless the scenario
+makes a drive stuck (planned, S3).
+
+A run ends when no operator action is still planned and `GRANT_LIMIT` + 2 s has
+passed since the last dispatch: long enough for that job to be served or for
+the robot to be stopped, and always finite, even when a robot never finishes
+(S2, S4). The test driver then stops every thread and returns the whole log.
+
+**Limitation: a dispatched job while the robot is busy is lost.** A `Job` with
+no transition is ignored (SPEC.md, D6), so S6 dispatches A's second job only
+after the first has finished and A is `Idle` again.
+
+### 3.3 Scenario files and expected logs
+
+A scenario file (`scenarios/<name>.txt`) has one item per line; text after `#`
+is a comment. The parameters hold for the whole run, wherever they are written.
+
+```text
+travel = 1000              # a robot takes 1000 ms to move in or out (default TRAVEL, 1000)
+work = 500                 # a job in the zone takes 500 ms (default WORK_TIME, 500)
+dispatch a at 0            # robot A is dispatched a job at 0 ms
+dispatch b at 2000         # robot B is dispatched a job at 2000 ms
+curtain at 1500            # the light curtain is broken at 1500 ms (default: never)
+```
+
+Its expected log (`scenarios/<name>.expected.txt`) has one line per arrow to or
+from a controller or the coordinator, in order, as the log prints it (the
+arrows between the operator and the hardware are not logged). A line `...`
+stands for any number of messages, and a line `or` separates alternatives;
+without a final `...`, nothing may follow the last line, so the end of the log
+is checked too. A label (`t1:`) names a line, and a later line may bound its
+time from it: `after <ms> of t1` (at least) and `within <ms> of t1` (at most,
+plus `SLACK`), with the required time of SPEC.md, section 2.2, named in a
+comment. The full notation is in [tracecheck/README.md](tracecheck/README.md).
+
+The messages, and the form each takes in the log, are in SPEC.md, Table 4. To
+write an expected log, follow the scenario through the state machines (SPEC.md,
+section 3.3): each message a controller receives (`In`) is followed by the
+outputs of the transition it triggers, in the order the state machine lists
+them. A robot's `Request` is followed by the coordinator's `LockOut(Granted(…))`
+if the token is free, and its `Release` by the next robot's
+`LockOut(Granted(…))` if one is waiting; the robot's own received `Granted` is
+left out, as Table 4 explains. S1's expected log, complete, is the worked
+example. When only the end of a log matters, start it at the first message that
+shows what the scenario is about, as S2 and S4 do.
+
+```text
+...                                               # only the end of the log is compared
+In(A, InZone)
+t1: Out(A, StartTimer(5000))
+In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P4: MAX_DWELL
+Out(A, Move(Out))
+In(A, Clear)
+Out(A, Release)
+```
+
+A scenario whose expected log has alternatives (S5) runs 10 times, the others
+once; `REPEAT=n pytest` runs each n times. The scenarios run one after the
+other, so that they do not delay each other's threads. For each, the test
+writes the actual log to `tests/actuals/<name>.actual.txt`, in the format of
+the expected log with each message's time as a comment. Never copy an actual
+log into an expected log (criterion 2).
+
+### 3.4 Testing on real threads
+
+Everything runs on real threads and the real clock, `speed` times faster than
+real time. The cell does not know it (SPEC.md, D9): the run divides every time
+by `speed` (the robots' times, the hardware's travel and work, the operator's
+times) and multiplies the times in the log back, `StartTimer` durations
+included, so logs and expected logs are in the cell's time. `speed` must divide
+1000.
+
+**Python threads take turns.** Because of the global interpreter lock, only one
+thread runs Python at a time, and the operating system hands the lock around in
+chunks; a thread can wait tens of milliseconds for it. So this project runs at
+**`speed` = 5** (not the airlock's 10), which doubles the real-time gap between
+events, and gives a wide **`SLACK` = 1000 ms** in the cell's time (200 ms of
+real time at speed 5, well above the threads' lateness). Then:
+
+- Scenarios keep independent events apart, by half a second or more in the
+  cell's time (100 ms of real time at speed 5), which makes a change of order
+  unlikely. Where several orders remain possible, the expected log allows each,
+  with `or` or with a gap (`...`): in S5, a robot's request may reach the
+  coordinator just before the other robot releases the token, or just after.
+- A `within` bound allows `SLACK` more than the requirement, since threads are
+  late. An `after` bound allows nothing less: a correct timer never fires early.
+  That relies on the implementation logging `StartTimer` before it sets the
+  deadline.
+- The scenarios are the same every time, but their timing is not, so a failure
+  may not repeat: run it again (`REPEAT`), and read its actual log.
+
+#### Table 7. Times and test values
+
+| Name | Value | Where | Meaning |
+|---|---|---|---|
+| `MAX_DWELL` | 5 000 ms | SPEC.md, P4 | the longest a robot may stay in the zone |
+| `STOP_LIMIT` | 1 000 ms | SPEC.md, P3 | the longest from a broken curtain to the stop command |
+| `GRANT_LIMIT` | 11 000 ms | SPEC.md, P2 | the longest from a request to being in the zone |
+| `MOVE_TIMEOUT` | 2 000 ms | SPEC.md, P5 | reserved: a move must be confirmed within this (planned) |
+| `TRAVEL` | 1 000 ms | here | fake hardware: time a robot takes to move in or out, unless the scenario says otherwise |
+| `WORK_TIME` | 500 ms | here | fake hardware: time a job in the zone takes, unless the scenario says otherwise |
+| `speed` | 5 | here | how much faster than real time the tests run (must divide 1000) |
+| `SLACK` | 1 000 ms | here | how late a bounded line may be beyond its bound (`tracecheck --slack`) |
