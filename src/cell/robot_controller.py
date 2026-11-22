@@ -7,6 +7,7 @@ threads, no clock. The thread ``run`` does what it decides.
 
 from __future__ import annotations
 
+import queue
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -81,20 +82,18 @@ def on_input(
             return state, []
 
 
-# -------------------------------------------------------------------------
-# NOTE: the thread below is minimum test infrastructure, to be completed and
-# driven green by the S1 test (TEST.md, section 2) in the first generate step.
-# The decision function above is complete and should be reviewed first.
-# -------------------------------------------------------------------------
 class RobotController:
+    """The active object: its thread owns ``state`` and the timer deadline;
+    nothing else touches them (D1)."""
+
     def __init__(
         self,
         ctx: RunContext,
         robot: Robot,
         timing: Timing,
-        inbox: "object",
-        to_hardware: "object",
-        to_coordinator: "object",
+        inbox: queue.Queue[Message],
+        to_hardware: queue.Queue[Message],
+        to_coordinator: queue.Queue[Message],
     ) -> None:
         self.ctx = ctx
         self.robot = robot
@@ -105,11 +104,45 @@ class RobotController:
         self.state = State.IDLE
 
     def run(self) -> None:
-        """Receive, decide (``on_input``), act. One deadline, checked by this
-        thread (D5): blocks on the inbox for at most the time left, and treats a
-        timeout as a ``Timeout`` message. TODO (test-first, S1): wire the inbox
-        receive, the routing of actions to ``to_hardware`` / ``to_coordinator`` /
-        the timer, and the logging (``In`` for hardware messages and ``Timeout``;
-        the coordinator's ``Granted`` / ``Stop`` are logged by the coordinator,
-        not here). See SPEC.md, section 3.4, and run_context.receive."""
-        raise NotImplementedError("S1 generate step: implement the run loop")
+        """Receive, decide, act, until the stop flag is set. One deadline, held
+        by this thread (D5): the loop waits on the inbox for at most the time
+        left before the timer fires, and when nothing arrives by then it feeds
+        itself a ``Timeout``."""
+        deadline: int | None = None  # cell-time ms when the timer fires, or None
+        while not self.ctx.stopped():
+            left = None if deadline is None else max(0, deadline - self.ctx.now_ms())
+            msg = self.ctx.receive(self.inbox, left)
+            if msg is None:
+                # nothing arrived: either the timer fired, or it was just a
+                # stop-flag poll (the deadline is still in the future).
+                if deadline is not None and self.ctx.now_ms() >= deadline:
+                    msg, deadline = Timeout(), None
+                else:
+                    continue
+            # Log what we received. Messages from the hardware (and our own
+            # Timeout) are logged here as In(...); the coordinator logs the
+            # Granted/Stop it sends us (Table 4), so we do not log those.
+            if isinstance(msg, Job | InZone | Clear | Done | Timeout):
+                self.ctx.inp(self.robot, msg)
+            self.state, actions = on_input(self.state, msg, self.robot, self.timing)
+            for action in actions:
+                deadline = self._do(action, deadline)
+
+    def _do(self, action: Message, deadline: int | None) -> int | None:
+        """Carry out one decided action, log it as Out(...), and return the
+        (possibly changed) timer deadline."""
+        match action:
+            case StartTimer(ms):
+                # log before arming, so an `after` bound never sees an early timer
+                self.ctx.out(self.robot, action)
+                return self.ctx.now_ms() + ms
+            case StopTimer():
+                self.ctx.out(self.robot, action)
+                return None
+            case Move() | Stop():
+                self.ctx.out(self.robot, action)
+                self.ctx.send(self.to_hardware, action)
+            case Request() | Release():
+                self.ctx.out(self.robot, action)
+                self.ctx.send(self.to_coordinator, action)
+        return deadline

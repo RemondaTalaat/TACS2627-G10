@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: two-robot-work-zone
+Version: 0.1.0
+Summary: TACS 2026/27 Assignment II, problem 10: a controller for two robots sharing a work zone (group G10)
+Requires-Python: >=3.12
