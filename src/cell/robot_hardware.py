@@ -25,7 +25,7 @@ from .run_context import RunContext
 class Config:
     travel_ms: int = 1000
     work_ms: int = 500
-    # stuck: reserved for the P5 fault scenario (S3), not used in version 1
+    # stuck: reserved for the P6 fault scenario (S3), not used in version 1
 
 
 class RobotHardware:
@@ -34,8 +34,8 @@ class RobotHardware:
         ctx: RunContext,
         robot: Robot,
         config: Config,
-        inbox: "object",
-        to_controller: "object",
+        inbox: object,
+        to_controller: object,
     ) -> None:
         self.ctx = ctx
         self.robot = robot

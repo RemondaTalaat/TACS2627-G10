@@ -1,14 +1,16 @@
 """The coordinator: the token for the zone and the FIFO queue of waiting robots
 (D2), plus the light curtain and the emergency stop (D10). The state machine M2
-(SPEC.md, section 3.3). ``on_input`` only decides (D4).
+(SPEC.md, section 3.3). ``on_input`` only decides (D4); ``run`` is the thread.
 
     # Implements: P1, P2, P3, T10-T14
 """
 
 from __future__ import annotations
 
+import queue
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from typing import ClassVar
 
 from .messages import (
     CurtainBroken,
@@ -34,8 +36,10 @@ class State:
     holder: Robot | None = None
     queue: tuple[Robot, ...] = field(default=())
 
+    FREE: ClassVar[State]  # the token, held by nobody
 
-State.FREE = State(Kind.FREE)  # type: ignore[attr-defined]
+
+State.FREE = State(Kind.FREE)
 
 
 def on_input(state: State, msg: Message) -> tuple[State, list[Message]]:
@@ -65,15 +69,15 @@ def on_input(state: State, msg: Message) -> tuple[State, list[Message]]:
             return state, []
 
 
-# -------------------------------------------------------------------------
-# Thread: minimum test infrastructure, to be completed with the S1 test.
-# -------------------------------------------------------------------------
 class Coordinator:
+    """The active object: its thread owns the token and the queue; nothing else
+    touches them (D1)."""
+
     def __init__(
         self,
         ctx: RunContext,
-        inbox: "object",
-        to_controller: "dict[Robot, object]",
+        inbox: queue.Queue[Message],
+        to_controller: dict[Robot, queue.Queue[Message]],
     ) -> None:
         self.ctx = ctx
         self.inbox = inbox
@@ -81,11 +85,20 @@ class Coordinator:
         self.state = State(Kind.FREE)
 
     def run(self) -> None:
-        """Receive, decide (``on_input``), act. The coordinator has no timer, so
-        it blocks on its inbox a poll interval at a time and checks the stop
-        flag. TODO (test-first, S1): wire the receive, send each action
-        (``Granted`` / ``Stop``) to the right controller, and log it as
-        ``LockOut`` (received ``CurtainBroken`` is logged ``LockIn``; a received
-        ``Request`` / ``Release`` is logged by the sending controller, not
-        here). See SPEC.md, section 3.4."""
-        raise NotImplementedError("S1 generate step: implement the run loop")
+        """Receive, decide, act, until the stop flag is set. No timer, so it
+        waits a poll interval at a time. It logs the curtain it receives as
+        LockIn; the Request/Release it receives are logged by the sending
+        controller (Table 4), so not here."""
+        while not self.ctx.stopped():
+            msg = self.ctx.receive(self.inbox, None)
+            if msg is None:
+                continue
+            if isinstance(msg, CurtainBroken):
+                self.ctx.lock_in(msg)
+            self.state, actions = on_input(self.state, msg)
+            for action in actions:
+                # every action is a Granted(robot) or Stop(robot): log it as
+                # LockOut and route it to that robot's controller.
+                self.ctx.lock_out(action)
+                assert isinstance(action, Granted | Stop) and action.robot is not None
+                self.ctx.send(self.to_controller[action.robot], action)

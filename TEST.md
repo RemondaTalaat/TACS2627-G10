@@ -15,8 +15,8 @@ The tests are adequate when:
 
 1. **Coverage.** The scenarios exercise every journey (J1 to J4), the
    alternative and exception flows (A1, E1), and every state-machine transition
-   (T1 to T7 of the robot, T10 to T14 of the coordinator), as section 2 shows.
-2. **Requirements verification.** Every property (P1 to P4) is challenged by at
+   (T1 to T9 of the robot, T10 to T14 of the coordinator), as section 2 shows.
+2. **Requirements verification.** Every property (P1 to P5) is challenged by at
    least one scenario. The actual logs match the expected logs, timing bounds
    included, and the expected logs are written from the specification, never
    from the program's output: when they differ, the specification decides
@@ -34,7 +34,7 @@ The tests are adequate when:
 **Limitations.** Passing these tests is evidence that the tested scenarios are
 right, not proof for every interleaving of the threads. In version 1 only the
 broken curtain is simulated as a fault; a drive that fails to confirm a move
-(P5) is a planned refinement, and lost or duplicated messages and other sensor
+(P6) is a planned refinement, and lost or duplicated messages and other sensor
 faults are not simulated. A message out of protocol in a part of the log that
 an expected log skips (`...`) may go unseen, unless it also breaks P1.
 
@@ -49,29 +49,31 @@ then the properties it challenges.
 
 | # | Scenario | What happens | Inputs | Expected log | New transitions |
 |---|---|---|---|---|---|
-| S1 | Main scenario (J1, J4; P1, P2, P4) | Robot A does a job; robot B is dispatched while A is still in the zone, so B's request is queued and granted once A has left. | A at 0, B at 2000; travel 1 s, work 0.5 s | all of it, as in the sequence diagram of SPEC.md, section 3.2 | T1-T4, T6, T10-T13 |
-| S2 | Curtain broken while A is in the zone (E1; P1, P3) | A enters the zone; while it is working, the light curtain is broken. The coordinator stops A within `STOP_LIMIT` and latches `Emergency`; robot B, queued, is never granted the zone. | A at 0, B at 0.5 s; work 5 s; curtain at 1.5 s | the end: A in the zone, B queued, curtain broken, A stopped; nothing after | T7, T14 |
-| S4 | Work runs past `MAX_DWELL` (J1, A1; P4) | A's job takes longer than `MAX_DWELL`, so A leaves on its dwell timer before the work is done, with no emergency; the job is left unfinished. | A at 0; work 7 s | the end: A in the zone, its dwell timer fires `MAX_DWELL` later, and a normal leave | T5 |
-| S5 | Two robots dispatched at once (J1, J2, J4; P1, P2) | A and B are dispatched at the same instant, so their requests race to the coordinator. One wins, does its job and releases; then the other. If A wins: A's cycle, then B's. If B wins, the mirror image. | A at 0, B at 0; travel 1 s, work 0.5 s; run 10 times | one of two alternatives, mirror images; how often each happened is reported | none |
-| S6 | A robot does two jobs in a row (J3; P2) | A is dispatched, does its job and returns to `Idle`; then it is dispatched again and takes the zone a second time. B is never used. | A at 0, A at 4 s; travel 1 s, work 0.5 s | all of it: two cycles of A, each from `Job` to `Release` | none |
+| S1 | Main scenario (J1, J4; P1, P2, P3) | Robot A does a job; robot B is dispatched while A is still in the zone, so B's request is queued and granted once A has left. | A at 0, B at 2000; travel 1 s, work 0.5 s | all of it, as in the sequence diagram of SPEC.md, section 3.2 | T1–T4, T6, T10–T13 |
+| S2 | Curtain broken while A is in the zone (E1; P1, P4) | A enters the zone; while it is working, the light curtain is broken. The coordinator stops A within `STOP_LIMIT` and latches `Emergency`; robot B, queued, is never granted the zone. | A at 0, B at 0.5 s; work 5 s; curtain at 1.5 s | the end: A in the zone, B queued, curtain broken, A stopped; nothing after | T7, T14 |
+| S4 | Work runs past `MAX_DWELL` (A1; P5) | A's job takes longer than `MAX_DWELL`, so A leaves on its dwell timer before the work is done, with no emergency; the job is left unfinished. | A at 0; work 7 s | the end: A in the zone, its dwell timer fires `MAX_DWELL` later, and a normal leave | T5 |
+| S5 | Two robots dispatched at once (J1, J2, J4; P1, P2, P3) | A and B are dispatched at the same instant, so their requests race to the coordinator. One wins, does its job and releases; then the other. If A wins: A's cycle, then B's. If B wins, the mirror image. | A at 0, B at 0; travel 1 s, work 0.5 s; run 10 times | one of two alternatives, mirror images; how often each happened is reported | none |
+| S6 | A robot does two jobs in a row (J3; P2, P3) | A is dispatched, does its job and returns to `Idle`; then it is dispatched again and takes the zone a second time. B is never used. | A at 0, A at 4 s; travel 1 s, work 0.5 s | all of it: two cycles of A, each from `Job` to `Release` | none |
+| S7 | Curtain broken while A is entering (E1; P4) | A is granted the zone and starts moving in; the curtain is broken mid-entry, before the *in zone* sensor. The coordinator stops A within `STOP_LIMIT`; A never reaches the zone. | A at 0; travel 1 s; curtain at 0.5 s | the end: A moving in, curtain broken, A stopped; nothing after | T8, T14 |
+| S8 | Curtain broken while A is leaving (E1; P4) | A does its job and starts moving out; the curtain is broken mid-exit, before the *clear* sensor. The coordinator stops A within `STOP_LIMIT`. | A at 0; travel 1 s, work 0.5 s; curtain at 2 s | the end: A moving out, curtain broken, A stopped; nothing after | T9, T14 |
 
 To test more, add a scenario file and its expected log: one test runs every
 file in the folder.
 
-Each transition has an id in SPEC.md, section 3.3: T1 to T7 for the robot
-(T8, T9 reserved for the deferred movement-timeout fault, P5), T10 to T14 for
-the coordinator. The last column gives the transitions each scenario adds to
-those before it: together, S1, S2 and S4 take all of version 1's transitions,
-and every state is reached (`Stopped` and `Emergency` only by S2). S5 and S6
-add no transition; they add journeys and concurrency. The coverage is designed,
-not measured: each expected log names the messages of the transitions its
-scenario adds, so a scenario that missed one would fail.
+Each transition has an id in SPEC.md, section 3.3: T1 to T9 for the robot,
+T10 to T14 for the coordinator. The last column gives the transitions each
+scenario adds to those before it: together, S1, S2, S4, S7 and S8 take all of
+version 1's transitions (T1–T9, T10–T14), and every state is reached
+(`Stopped` and `Emergency` only by S2, S7 and S8). S5 and S6 add no transition;
+they add journeys and concurrency. The coverage is designed, not measured: each
+expected log names the messages of the transitions its scenario adds, so a
+scenario that missed one would fail.
 
-### Planned fault scenario (week 3, with P5)
+### Planned fault scenario (week 3, with P6)
 
 | # | Scenario | What happens | New transitions |
 |---|---|---|---|
-| S3 | A drive fails to confirm a move (E1; P5) | A is granted the zone and starts moving in, but its *in zone* sensor never reports; on `MOVE_TIMEOUT` the controller raises the alarm and keeps the zone. | T8 (and T9 for a stuck exit) |
+| S3 | A drive fails to confirm a move (E1; P6) | A is granted the zone and starts moving in, but its *in zone* sensor never reports; on `MOVE_TIMEOUT` the controller raises the alarm and keeps the zone. | new movement-timeout transitions (ids assigned when implemented) |
 
 
 ## 3. Test implementation
@@ -132,7 +134,7 @@ the robots' hardware (`Dispatch`), which passes each on to its controller as
 `Done`; on `Stop` it halts and cancels any pending `Done`; unless the scenario
 makes a drive stuck (planned, S3).
 
-A run ends when no operator action is still planned and `GRANT_LIMIT` + 2 s has
+A run ends when no operator action is still planned and `ZONE_LIMIT` + 2 s has
 passed since the last dispatch: long enough for that job to be served or for
 the robot to be stopped, and always finite, even when a robot never finishes
 (S2, S4). The test driver then stops every thread and returns the whole log.
@@ -179,7 +181,7 @@ shows what the scenario is about, as S2 and S4 do.
 ...                                               # only the end of the log is compared
 In(A, InZone)
 t1: Out(A, StartTimer(5000))
-In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P4: MAX_DWELL
+In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P5: MAX_DWELL
 Out(A, Move(Out))
 In(A, Clear)
 Out(A, Release)
@@ -224,10 +226,11 @@ real time at speed 5, well above the threads' lateness). Then:
 
 | Name | Value | Where | Meaning |
 |---|---|---|---|
-| `MAX_DWELL` | 5 000 ms | SPEC.md, P4 | the longest a robot may stay in the zone |
-| `STOP_LIMIT` | 1 000 ms | SPEC.md, P3 | the longest from a broken curtain to the stop command |
-| `GRANT_LIMIT` | 11 000 ms | SPEC.md, P2 | the longest from a request to being in the zone |
-| `MOVE_TIMEOUT` | 2 000 ms | SPEC.md, P5 | reserved: a move must be confirmed within this (planned) |
+| `MAX_DWELL` | 5 000 ms | SPEC.md, P5 | the longest a robot may stay in the zone |
+| `STOP_LIMIT` | 1 000 ms | SPEC.md, P4 | the longest from a broken curtain to the stop command |
+| `GRANT_LIMIT` | 9 000 ms | SPEC.md, P2 | the longest from a request to the zone being granted |
+| `ZONE_LIMIT` | 11 000 ms | SPEC.md, P3 | the longest from a request to the robot being in the zone |
+| `MOVE_TIMEOUT` | 2 000 ms | SPEC.md, P6 | reserved: a move must be confirmed within this (planned) |
 | `TRAVEL` | 1 000 ms | here | fake hardware: time a robot takes to move in or out, unless the scenario says otherwise |
 | `WORK_TIME` | 500 ms | here | fake hardware: time a job in the zone takes, unless the scenario says otherwise |
 | `speed` | 5 | here | how much faster than real time the tests run (must divide 1000) |

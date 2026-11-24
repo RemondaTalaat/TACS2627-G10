@@ -1,0 +1,6 @@
+# S8: the light curtain is broken while robot A is leaving the zone (mid-travel
+# out, before the clear sensor). A is stopped within STOP_LIMIT (T9).
+travel = 1000
+work = 500
+dispatch a at 0
+curtain at 2000

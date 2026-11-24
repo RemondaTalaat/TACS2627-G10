@@ -1,12 +1,11 @@
 # Expected log of S1: one line per arrow to or from a controller, in order.
 # Copied from the sequence diagram in SPEC.md, section 3.2; never from the
-# program's output. "t1:" labels a line; "within 11000 of t1" bounds the time
-# from it (TEST.md, section 3.3).
+# program's output. "t1:" labels a line; "within N of t1" bounds the time from it.
 t1: In(A, Job)
 Out(A, Request)
-LockOut(Granted(A))
+LockOut(Granted(A))         within 9000 of t1     # P2: GRANT_LIMIT
 Out(A, Move(In))
-In(A, InZone)               within 11000 of t1    # P2: GRANT_LIMIT
+In(A, InZone)               within 11000 of t1    # P3: ZONE_LIMIT
 Out(A, StartTimer(5000))
 In(A, Done)
 Out(A, StopTimer)
@@ -15,9 +14,9 @@ t2: In(B, Job)
 Out(B, Request)
 In(A, Clear)
 Out(A, Release)
-LockOut(Granted(B))
+LockOut(Granted(B))         within 9000 of t2     # P2: GRANT_LIMIT
 Out(B, Move(In))
-In(B, InZone)               within 11000 of t2    # P2: GRANT_LIMIT
+In(B, InZone)               within 11000 of t2    # P3: ZONE_LIMIT
 Out(B, StartTimer(5000))
 In(B, Done)
 Out(B, StopTimer)

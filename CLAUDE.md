@@ -40,7 +40,7 @@ a property or an expected log to make a test pass.**
   `ruff check .`, `mypy src tests`) before reporting a task finished, and report
   any failure as it is.
 - Every timing value is a named constant that matches SPEC.md (required times:
-  `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
+  `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
   hardware values: `TRAVEL`, `WORK_TIME`, `speed`, `SLACK`).
 - Test first: each task starts from a scenario that fails (its file and expected
   log, written from the specification). Implement just enough for it to pass,
@@ -48,7 +48,7 @@ a property or an expected log to make a test pass.**
   a test pass.
 - Every failure found by a test becomes a regression test.
 - A time bound in an expected log (`after 5000 of t1`, `within 11000 of t1`) is
-  a required time of SPEC.md, named in a comment (`# P4: MAX_DWELL`).
+  a required time of SPEC.md, named in a comment (`# P5: MAX_DWELL`).
 - An expected log is written from the specification (S1's sequence diagram in
   SPEC.md, or the scenario's description in TEST.md), never from the program's
   output. If a test shows they differ, stop and say so.

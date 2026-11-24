@@ -70,14 +70,12 @@ class RunContext:
     def new_inbox(self) -> queue.Queue[Message]:
         return queue.Queue(maxsize=QUEUE)
 
-    def send(self, inbox: "queue.Queue[Message]", msg: Message) -> None:
+    def send(self, inbox: queue.Queue[Message], msg: Message) -> None:
         """Put a message on a component's inbox, blocking if it is full (it
         should not be, in these scenarios). Never drops a message silently."""
         inbox.put(msg, timeout=self._real_seconds(POLL_MS) * 4)
 
-    def receive(
-        self, inbox: "queue.Queue[Message]", within_ms: int | None
-    ) -> Message | None:
+    def receive(self, inbox: queue.Queue[Message], within_ms: int | None) -> Message | None:
         """Wait for one message, at most ``within_ms`` of cell time (or just a
         poll interval when ``within_ms`` is None). Returns the message, or None
         if nothing arrived in that time. The caller decides whether a None means
