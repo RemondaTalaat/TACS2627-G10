@@ -1,15 +1,22 @@
 """The test driver: reads a scenario file, plays the operator on the test's
 thread, and returns the log in the cell's time (TEST.md, section 3.1, 3.2).
 
-The scenario parser below is complete; ``run`` is the test-first target.
+The parser reads a scenario file; ``run`` plays it against a Cell.
 """
 
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, field
 
+from cell.cell import Cell
 from cell.messages import Entry, Robot
+from cell.robot_controller import Timing
+from cell.robot_hardware import Config
+from cell.run_context import RunContext
+
+END_MARGIN_MS = 2000  # the "+ 2 s" of TEST.md, section 3.2, after ZONE_LIMIT
 
 _ROBOTS = {"a": Robot.A, "b": Robot.B}
 
@@ -45,13 +52,56 @@ def parse_scenario(text: str) -> Scenario:
     return sc
 
 
+def _wait_until(ctx: RunContext, cell_ms: int, speed: int) -> None:
+    """Block the test's own thread until the cell's clock reaches ``cell_ms``.
+    The cell's clock runs ``speed`` times faster than real time (SPEC.md, D9),
+    so a cell-time wait is that much shorter in real seconds."""
+    while (left := cell_ms - ctx.now_ms()) > 0:
+        time.sleep(left / (1000 * speed))
+
+
 def run(scenario: Scenario, speed: int) -> list[Entry]:
     """Start the cell with its times divided by ``speed``, play the operator's
     dispatches and curtain break at their times, wait for the run to end, stop
     the cell, and return the whole log (in the cell's time).
 
-    TODO (test-first, S1): build the RunContext(speed), Timing.SPEC, Config from
-    the scenario; start a Cell; sleep-and-act through the dispatches and the
-    curtain in real time (scenario time / speed); end the run ZONE_LIMIT + 2 s
-    (cell time) after the last dispatch; stop and return ctx.log()."""
-    raise NotImplementedError("S1 generate step: implement the test driver")
+    The cell is given the required times of SPEC.md and the scenario's hardware
+    times unchanged: it is the run context's clock that runs ``speed`` times
+    faster, and it reports the cell's own time, so nothing inside the system
+    knows about ``speed`` (SPEC.md, D9) and the log needs no conversion.
+
+    The run ends when no operator action is still planned and ZONE_LIMIT + 2 s
+    has passed since the last dispatch: long enough for that job to be served
+    or for the robot to be stopped, and finite even when a robot never finishes
+    (TEST.md, section 3.2).
+    """
+    ctx = RunContext(speed)
+    timing = Timing.SPEC
+    cell = Cell(ctx, timing, Config(travel_ms=scenario.travel_ms, work_ms=scenario.work_ms))
+
+    # The operator's whole script, in time order: a robot to dispatch to, or
+    # None for the curtain. A dispatch planned for the same instant as the
+    # curtain goes first (the sort is stable).
+    script: list[tuple[int, Robot | None]] = [(at, robot) for robot, at in scenario.dispatches]
+    if scenario.curtain_ms is not None:
+        script.append((scenario.curtain_ms, None))
+    script.sort(key=lambda action: action[0])
+    last_dispatch = max((at for _, at in scenario.dispatches), default=0)
+    end_ms = max(
+        [last_dispatch + timing.zone_limit + END_MARGIN_MS] + [at for at, _ in script]
+    )
+
+    cell.start()
+    try:
+        for at, robot in script:
+            _wait_until(ctx, at, speed)
+            if robot is None:
+                cell.curtain_broken()
+            else:
+                cell.dispatch(robot)
+        _wait_until(ctx, end_ms, speed)
+    finally:
+        # Whatever happened, every thread is stopped and joined, so one
+        # scenario never leaves threads running into the next (TEST.md, 3.3).
+        cell.stop()
+    return ctx.log()

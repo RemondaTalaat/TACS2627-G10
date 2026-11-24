@@ -36,6 +36,13 @@ class Motion(Enum):
         return self.value
 
 
+# --- environment -> robot hardware ---------------------------------------
+@dataclass(frozen=True)
+class Dispatch:
+    """The operator dispatches a job to a robot. Not logged (Table 4): the
+    hardware passes it on to the controller as ``Job``, which is."""
+
+
 # --- robot hardware -> its controller ------------------------------------
 @dataclass(frozen=True)
 class Job:
@@ -121,7 +128,8 @@ class Timeout:
 
 
 Message = (
-    Job
+    Dispatch
+    | Job
     | InZone
     | Clear
     | Done
