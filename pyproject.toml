@@ -14,6 +14,9 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+# tracecheck/ is the teaching team's tool, copied verbatim (see AGENT_LOG.md);
+# we do not restyle it, so it is not ours to lint.
+exclude = ["tracecheck"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -22,3 +25,8 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
+# The same import roots pytest uses (pythonpath above), so `scenario_runner`
+# resolves here too; explicit bases keep tests/ from being seen twice, as both
+# `scenario_runner` and `tests.scenario_runner`.
+mypy_path = ["src", "tests"]
+explicit_package_bases = true
