@@ -7,7 +7,7 @@ scenario (SPEC.md, section 3.4, Table 5).
 
 from __future__ import annotations
 
-from .messages import CurtainBroken, Robot
+from .messages import Robot
 from .robot_controller import Timing
 from .robot_hardware import Config
 from .run_context import RunContext

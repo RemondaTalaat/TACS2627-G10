@@ -52,6 +52,6 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
 
     TODO (test-first, S1): build the RunContext(speed), Timing.SPEC, Config from
     the scenario; start a Cell; sleep-and-act through the dispatches and the
-    curtain in real time (scenario time / speed); end the run GRANT_LIMIT + 2 s
+    curtain in real time (scenario time / speed); end the run ZONE_LIMIT + 2 s
     (cell time) after the last dispatch; stop and return ctx.log()."""
     raise NotImplementedError("S1 generate step: implement the test driver")

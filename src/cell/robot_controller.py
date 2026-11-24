@@ -2,7 +2,7 @@
 own timer (D5). The decision function ``on_input`` only decides (D4): no I/O, no
 threads, no clock. The thread ``run`` does what it decides.
 
-    # Implements: J1, J2, J3, A1, E1, P1, P2, P3, P4, T1-T7
+    # Implements: J1, J2, J3, A1, E1, P1, P2, P3, P4, P5, T1-T9
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import queue
 from dataclasses import dataclass
 from enum import Enum, auto
+from typing import ClassVar
 
 from .messages import (
     Clear,
@@ -35,13 +36,18 @@ from .run_context import RunContext
 class Timing:
     """The required times of SPEC.md, section 2.2, in cell (real-system) ms."""
 
-    max_dwell: int  # P4
-    stop_limit: int  # P3
-    grant_limit: int  # P2
-    move_timeout: int  # P5 (reserved; not used in version 1)
+    max_dwell: int  # P5
+    stop_limit: int  # P4
+    grant_limit: int  # P2: request -> Granted
+    zone_limit: int  # P3: request -> InZone (end to end)
+    move_timeout: int  # P6 (reserved; not used in version 1)
+
+    SPEC: ClassVar[Timing]  # the required times of SPEC.md, section 2.2 (D9)
 
 
-Timing.SPEC = Timing(max_dwell=5000, stop_limit=1000, grant_limit=11000, move_timeout=2000)  # type: ignore[attr-defined]
+Timing.SPEC = Timing(
+    max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000
+)
 
 
 class State(Enum):
@@ -76,8 +82,12 @@ def on_input(
             return State.LEAVING, [Move(Motion.OUT)]
         case State.LEAVING, Clear():  # T6
             return State.IDLE, [Release(robot)]
-        case State.IN_ZONE, Stop():  # T7 (emergency; from the coordinator)
+        case State.IN_ZONE, Stop():  # T7 (emergency in the zone; dwell timer running)
             return State.STOPPED, [Stop(), StopTimer()]
+        case State.ENTERING, Stop():  # T8 (emergency while entering; no timer to stop)
+            return State.STOPPED, [Stop()]
+        case State.LEAVING, Stop():  # T9 (emergency while leaving; no timer to stop)
+            return State.STOPPED, [Stop()]
         case _:  # ignored (D6); STOPPED is latched (D7)
             return state, []
 

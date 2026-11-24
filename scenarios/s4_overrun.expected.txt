@@ -1,9 +1,9 @@
-# Expected log of S4 (A1; P4). Only the end of the log is compared. Written
+# Expected log of S4 (A1; P5). Only the end of the log is compared. Written
 # from its description in TEST.md, section 2; never from the program's output.
 ...
 In(A, InZone)
 t1: Out(A, StartTimer(5000))
-In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P4: MAX_DWELL
+In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P5: MAX_DWELL
 Out(A, Move(Out))
 In(A, Clear)
 Out(A, Release)
