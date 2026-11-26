@@ -185,6 +185,57 @@ sensor instead of at the move command.
 
 ---
 
+## 2026-11-26: the `Cell` assembler
+
+**Member:** Tiago Simões. **Tool / model:** Claude Opus 5.5.
+
+- **Goal:** implement `Cell` (SPEC.md, Table 5), one of the three missing
+  pieces, with the fake hardware and the test driver, before S1 can run. The
+  fake hardware is being done by another member.
+- **Context:** SPEC.md, TEST.md, CLAUDE.md, and the existing `RobotController`,
+  `Coordinator`, `RobotHardware` and `RunContext`.
+- **Asked:** first, explain the project and its status; then implement `Cell`
+  so that it works, test first.
+- **Serves:** D1, D3, D9, D11.
+
+### What I accepted, and how I checked it
+
+- **Test first.** `tests/test_cell.py` was written before the code and failed
+  (2 failed, `NotImplementedError`). It checks that five threads start and all
+  end on `stop`, and that the curtain reaches the coordinator
+  (`LockIn(CurtainBroken)`).
+- **The wiring.** One bounded inbox per component, created in `Cell` and never
+  passed between components. `dispatch` puts a `Job` in the robot's hardware
+  inbox, not its controller's (D3). `curtain_broken` goes to the coordinator
+  (D11).
+- **`stop` never hangs.** Every `join` has a timeout (`JOIN_TIMEOUT_S` = 2 s
+  real time), and a thread still alive after it raises an error instead of
+  being ignored.
+- **A test for the hardware path, marked `xfail(strict=True)`.** Dispatch to
+  `Job`, `Request` and `Granted` needs `RobotHardware.run`. With `strict`, the
+  test reports as soon as the hardware works, and the marker must then be
+  removed.
+- **The checks.** Before: 41 passed, 7 failed (the scenarios). After: 43
+  passed, 1 xfailed, 7 failed (the scenarios still need the hardware and the
+  test driver). `ruff` and `mypy src tests` are clean. Four warnings remain, from
+  the hardware threads raising `NotImplementedError`.
+
+### Found along the way
+
+- **The README's install command does not work.** `pip install -e ".[dev]"`
+  needs `extras`, but `pyproject.toml` declares a `dependency-groups` table. To
+  fix in the README.
+- **`Cell.start` differs from Table 5.** The table says
+  `start(timing, hardware config, context)`, but the skeleton, kept here, takes
+  them in the constructor, with `start()` taking nothing. Either the table or the
+  code should change.
+
+### What I rejected or corrected
+
+- [ ] *(to fill in after review)*
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -203,3 +254,7 @@ Section 7 asks each of us for at least two, in our own words.
      second half of P4 forbids. The window now runs from `Out(X, Move(In))` to
      `In(X, Clear)`, that bound is written into P1 itself, and the oracle has a
      test of its own.
+
+- **Tiago Simões:**
+  1. *(to fill in)*
+  2. *(to fill in)*
