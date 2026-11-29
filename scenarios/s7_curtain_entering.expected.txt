@@ -4,6 +4,8 @@ In(A, Job)
 Out(A, Request)
 LockOut(Granted(A))
 Out(A, Move(In))
+Out(A, StartTimer(2000))
 t1: LockIn(CurtainBroken)
 LockOut(Stop(A))
 Out(A, Stop)                within 1000 of t1     # P4: STOP_LIMIT
+Out(A, StopTimer)

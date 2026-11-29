@@ -97,6 +97,14 @@ class Release:
 
 
 @dataclass(frozen=True)
+class Alarm:
+    """A move was not confirmed within MOVE_TIMEOUT; the robot has stopped
+    and keeps the zone."""
+
+    robot: Robot
+
+
+@dataclass(frozen=True)
 class Granted:
     """The coordinator grants the zone to a robot."""
 
@@ -137,6 +145,7 @@ Message = (
     | Stop
     | Request
     | Release
+    | Alarm
     | Granted
     | CurtainBroken
     | StartTimer
@@ -166,6 +175,8 @@ def core(msg: Message) -> str:
             return "Request"
         case Release():
             return "Release"
+        case Alarm():
+            return "Alarm"
         case StartTimer(ms):
             return f"StartTimer({ms})"
         case StopTimer():

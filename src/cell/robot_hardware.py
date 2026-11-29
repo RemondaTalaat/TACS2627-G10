@@ -40,7 +40,7 @@ from .run_context import RunContext
 class Config:
     travel_ms: int = 1000
     work_ms: int = 500
-    # stuck: reserved for the P6 fault scenario (S3), not used in version 1
+    stuck: Motion | None = None  # S3 / S9: withhold confirmation for this direction (P6)
 
 
 class RobotHardware:
@@ -83,10 +83,12 @@ class RobotHardware:
             match command:
                 case Dispatch():  # passed on at once, as a field bus would
                     self.ctx.send(self.to_controller, Job())
-                case Move(Motion.IN):
-                    pending, deadline = InZone(), self.ctx.now_ms() + self.config.travel_ms
-                case Move(Motion.OUT):  # gives up the job: any pending Done goes
-                    pending, deadline = Clear(), self.ctx.now_ms() + self.config.travel_ms
+                case Move(motion):  # Move(Out) gives up the job: any pending Done goes
+                    if self.config.stuck == motion:
+                        pending, deadline = None, None
+                    else:
+                        event: Message = InZone() if motion is Motion.IN else Clear()
+                        pending, deadline = event, self.ctx.now_ms() + self.config.travel_ms
                 case Stop():
                     halted, pending, deadline = True, None, None
                 case _:  # no other message reaches a drive

@@ -2,7 +2,7 @@
 own timer (D5). The decision function ``on_input`` only decides (D4): no I/O, no
 threads, no clock. The thread ``run`` does what it decides.
 
-    # Implements: J1, J2, J3, A1, E1, P1, P2, P3, P4, P5, T1-T9
+    # Implements: J1, J2, J3, A1, E1, P1, P2, P3, P4, P5, P6, T1-T9, T15, T16
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from enum import Enum, auto
 from typing import ClassVar
 
 from .messages import (
+    Alarm,
     Clear,
     Done,
     Granted,
@@ -40,7 +41,7 @@ class Timing:
     stop_limit: int  # P4
     grant_limit: int  # P2: request -> Granted
     zone_limit: int  # P3: request -> InZone (end to end)
-    move_timeout: int  # P6 (reserved; not used in version 1)
+    move_timeout: int  # P6: Move -> InZone / Clear
 
     SPEC: ClassVar[Timing]  # the required times of SPEC.md, section 2.2 (D9)
 
@@ -64,30 +65,35 @@ def on_input(
 ) -> tuple[State, list[Message]]:
     """The decision function for M1. Returns the next state and the messages to
     send, in order. Every message with no transition is ignored (D6); STOPPED is
-    latched (D7). Review this against Figure 5 (SPEC.md), transition by
+    latched (D7). Review this against Figure 4 (SPEC.md), transition by
     transition.
 
+        # Implements: P6, T15, T16
         # Verifies against: M1 (SPEC.md, section 3.3)
     """
     match state, msg:
         case State.IDLE, Job():  # T1
             return State.WAITING, [Request(robot)]
         case State.WAITING, Granted():  # T2
-            return State.ENTERING, [Move(Motion.IN)]
-        case State.ENTERING, InZone():  # T3
+            return State.ENTERING, [Move(Motion.IN), StartTimer(timing.move_timeout)]
+        case State.ENTERING, InZone():  # T3 (replaces move-in timer per D5)
             return State.IN_ZONE, [StartTimer(timing.max_dwell)]
         case State.IN_ZONE, Done():  # T4
-            return State.LEAVING, [StopTimer(), Move(Motion.OUT)]
+            return State.LEAVING, [StopTimer(), Move(Motion.OUT), StartTimer(timing.move_timeout)]
         case State.IN_ZONE, Timeout():  # T5 (auto-leave at MAX_DWELL)
-            return State.LEAVING, [Move(Motion.OUT)]
+            return State.LEAVING, [Move(Motion.OUT), StartTimer(timing.move_timeout)]
         case State.LEAVING, Clear():  # T6
-            return State.IDLE, [Release(robot)]
+            return State.IDLE, [StopTimer(), Release(robot)]
         case State.IN_ZONE, Stop():  # T7 (emergency in the zone; dwell timer running)
             return State.STOPPED, [Stop(), StopTimer()]
-        case State.ENTERING, Stop():  # T8 (emergency while entering; no timer to stop)
-            return State.STOPPED, [Stop()]
-        case State.LEAVING, Stop():  # T9 (emergency while leaving; no timer to stop)
-            return State.STOPPED, [Stop()]
+        case State.ENTERING, Stop():  # T8 (emergency while entering; move timer running)
+            return State.STOPPED, [Stop(), StopTimer()]
+        case State.LEAVING, Stop():  # T9 (emergency while leaving; move timer running)
+            return State.STOPPED, [Stop(), StopTimer()]
+        case State.ENTERING, Timeout():  # T15 (P6: move-in timeout)
+            return State.STOPPED, [Stop(), Alarm(robot)]
+        case State.LEAVING, Timeout():  # T16 (P6: move-out timeout)
+            return State.STOPPED, [Stop(), Alarm(robot)]
         case _:  # ignored (D6); STOPPED is latched (D7)
             return state, []
 
@@ -152,7 +158,7 @@ class RobotController:
             case Move() | Stop():
                 self.ctx.out(self.robot, action)
                 self.ctx.send(self.to_hardware, action)
-            case Request() | Release():
+            case Request() | Release() | Alarm():
                 self.ctx.out(self.robot, action)
                 self.ctx.send(self.to_coordinator, action)
         return deadline

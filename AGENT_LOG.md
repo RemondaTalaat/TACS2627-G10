@@ -185,6 +185,43 @@ sensor instead of at the move command.
 
 ---
 
+## 2026-11-29: specifying P6 (move timeout) and S3 / S9
+
+**Member:** Tiago. **Tool / model:** Antigravity CLI (AGY).
+
+- **Goal:** specify the week 3 movement-timeout fault (`P6`, `MOVE_TIMEOUT` = 2 s) and its end-to-end test scenarios (`S3`, `S9`) in `SPEC.md` and `TEST.md` before writing code.
+- **Context:** `SPEC.md`, `TEST.md`, and `CLAUDE.md`.
+- **Asked:** propose the specification and test plan changes for `P6` (unconfirmed `Move(In)` or `Move(Out)` within `MOVE_TIMEOUT`), including the new transitions in `M1` and `M2`, the `Alarm` message to latch `Emergency` in the coordinator, and the scenario definitions.
+- **Accepted:** promoting `P6` to active requirements; adding `T15` (`Entering` timeout) and `T16` (`Leaving` timeout) to `M1` emitting `Stop` and `Alarm`; adding `Alarm` to Table 4 and `T17` to `M2` so the coordinator latches `Emergency` and keeps the holder; adding `StopTimer` to `T8` and `T9` so a broken curtain cancels any running move timer.
+
+### What I rejected
+
+- **Dropping `StopTimer` in transition `T4`** (recorded below).
+- **Leaving `T16` (`Leaving` timeout) covered only by unit tests**, without an end-to-end scenario in `TEST.md` (recorded below).
+
+---
+
+## 2026-11-29, later: test-first implementation of P6 (`S3` and `S9`)
+
+**Member:** Tiago. **Tool / model:** Antigravity CLI (AGY).
+
+- **Goal:** implement the movement-timeout fault (`P6`, `MOVE_TIMEOUT` = 2 s) across the system following the test-first workflow, and verify all 9 scenarios (`S1`–`S9`).
+- **Context:** updated `SPEC.md` (M1 transitions `T1`–`T9`, `T15`, `T16`; M2 transitions `T10`–`T14`, `T17`; `Alarm` message) and `TEST.md` (`S3`, `S9`, `stuck = <robot> <in|out>`).
+- **Asked:**
+  1. First, extend `parse_scenario` in `tests/scenario_runner.py` for `stuck = <a|b> <in|out>`, write `scenarios/s3_move_timeout_in.{txt,expected.txt}` and `scenarios/s9_move_timeout_out.{txt,expected.txt}` from `SPEC.md`, update existing `*.expected.txt` logs with `StartTimer(2000)` / `StopTimer`, and confirm `pytest` fails before touching `src/`.
+  2. Second, implement `Alarm` in `messages.py`, `T15`/`T16` and move timers in `robot_controller.py`, `T17` in `coordinator.py`, `stuck` simulation in `robot_hardware.py` and `cell.py`, and unit tests.
+  3. Third, fix the `mypy` type error in `tests/test_coordinator.py:157` (`list[Message]` annotation on the test message sequence).
+- **Accepted:**
+  - Test-first check: `pytest` failed on all 8 move scenarios (42 passed, 8 failed) before implementation, confirming `tracecheck` caught the missing move timers.
+  - Implementation diff reviewed transition-by-transition against `M1` and `M2`: `Alarm` is sender-logged (`Out(A, Alarm)`) without duplicate coordinator logging, `Coordinator` latches `Emergency` on `T17` keeping `holder` and `queue`, and `Cell` accepts per-robot `Config`.
+  - Verification: all 59 tests pass (`pytest`), all 9 scenarios pass 10/10 runs under `REPEAT=10 pytest -k scenario`, and both `ruff check .` and `mypy src tests` report zero warnings.
+
+### What I rejected
+
+- **Skipping static type verification when `mypy` was missing from the agent's subshell `PATH`:** the agent fell back to a manual 100-character line check and reported the task finished; running `mypy src tests` in the project's `.venv` caught an untyped list literal (`list[object]` instead of `list[Message]`) at `tests/test_coordinator.py:157`, which I required fixing before committing.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -203,3 +240,7 @@ Section 7 asks each of us for at least two, in our own words.
      second half of P4 forbids. The window now runs from `Out(X, Move(In))` to
      `In(X, Clear)`, that bound is written into P1 itself, and the oracle has a
      test of its own.
+
+- **Tiago:**
+  1. **Dropping `StopTimer` in transition `T4` (`SPEC.md`).** While updating `M1` for `P6`, the agent proposed removing the explicit `StopTimer` action from `T4` (`Done / Move(Out), StartTimer(MOVE_TIMEOUT)`), arguing `D5` already replaces any running timer. I rejected this because keeping `StopTimer` explicit matches `T7` and makes the cancellation of the dwell timer directly observable in the event log for `tracecheck`.
+  2. **Leaving `T16` (`Leaving` timeout) without an end-to-end scenario (`TEST.md`).** The agent initially proposed covering `T16` (drive fails to confirm `Move(Out)`) only via unit tests, restricting the scenario table to `S3` (`Entering` timeout). I corrected this to add scenario `S9` (`stuck = a out`), ensuring 100% end-to-end transition coverage (`T1`–`T17`) across threaded runs as required by `TEST.md` Criterion 1.

@@ -1,0 +1,10 @@
+# S3 (E1; P1, P6; T15, T17): robot A is granted the zone and starts moving in,
+# but its in-zone sensor never reports (stuck = a in). On MOVE_TIMEOUT
+# (2000 ms), A stops the drive, raises Alarm to the coordinator, and latches
+# Stopped; the coordinator latches Emergency and keeps A as holder, so B is
+# never granted the zone.
+travel = 1000
+work = 500
+dispatch a at 0
+dispatch b at 500
+stuck = a in

@@ -1,9 +1,9 @@
 """Unit tests for the robot controller (M1): the decision function transition
 by transition, an exhaustive sneak-path check (every other event ignored), and
-threaded tests of the run loop over the normal, the dwell-timer and the
-emergency paths (SPEC.md, Figure 5; TEST.md criterion 3).
+threaded tests of the run loop over the normal, the dwell-timer, the
+emergency, and the move-timeout paths (SPEC.md, Figure 4; TEST.md criterion 3).
 
-    # Verifies: M1 (T1-T7), D6 (ignored messages), D7 (latched), the logging rule
+    # Verifies: M1 (T1-T9, T15, T16), P6, D6 (ignored messages), D7 (latched), the logging rule
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import time
 import pytest
 
 from cell.messages import (
+    Alarm,
     Clear,
     Done,
     Granted,
@@ -41,7 +42,7 @@ A = Robot.A
 # its own timer (SPEC.md, Table 4).
 INBOUND: list[Message] = [Job(), Granted(A), InZone(), Clear(), Done(), Timeout(), Stop(robot=A)]
 
-# (state, message type) pairs that M1 has a transition for (Figure 5).
+# (state, message type) pairs that M1 has a transition for (Figure 4).
 HANDLED = {
     (State.IDLE, Job),  # T1
     (State.WAITING, Granted),  # T2
@@ -52,6 +53,8 @@ HANDLED = {
     (State.IN_ZONE, Stop),  # T7
     (State.ENTERING, Stop),  # T8
     (State.LEAVING, Stop),  # T9
+    (State.ENTERING, Timeout),  # T15
+    (State.LEAVING, Timeout),  # T16
 }
 
 
@@ -60,14 +63,31 @@ HANDLED = {
     ("state", "msg", "next_state", "actions"),
     [
         (State.IDLE, Job(), State.WAITING, [Request(A)]),  # T1
-        (State.WAITING, Granted(A), State.ENTERING, [Move(Motion.IN)]),  # T2
+        (
+            State.WAITING,
+            Granted(A),
+            State.ENTERING,
+            [Move(Motion.IN), StartTimer(T.move_timeout)],
+        ),  # T2
         (State.ENTERING, InZone(), State.IN_ZONE, [StartTimer(T.max_dwell)]),  # T3
-        (State.IN_ZONE, Done(), State.LEAVING, [StopTimer(), Move(Motion.OUT)]),  # T4
-        (State.IN_ZONE, Timeout(), State.LEAVING, [Move(Motion.OUT)]),  # T5
-        (State.LEAVING, Clear(), State.IDLE, [Release(A)]),  # T6
+        (
+            State.IN_ZONE,
+            Done(),
+            State.LEAVING,
+            [StopTimer(), Move(Motion.OUT), StartTimer(T.move_timeout)],
+        ),  # T4
+        (
+            State.IN_ZONE,
+            Timeout(),
+            State.LEAVING,
+            [Move(Motion.OUT), StartTimer(T.move_timeout)],
+        ),  # T5
+        (State.LEAVING, Clear(), State.IDLE, [StopTimer(), Release(A)]),  # T6
         (State.IN_ZONE, Stop(robot=A), State.STOPPED, [Stop(), StopTimer()]),  # T7
-        (State.ENTERING, Stop(robot=A), State.STOPPED, [Stop()]),  # T8
-        (State.LEAVING, Stop(robot=A), State.STOPPED, [Stop()]),  # T9
+        (State.ENTERING, Stop(robot=A), State.STOPPED, [Stop(), StopTimer()]),  # T8
+        (State.LEAVING, Stop(robot=A), State.STOPPED, [Stop(), StopTimer()]),  # T9
+        (State.ENTERING, Timeout(), State.STOPPED, [Stop(), Alarm(A)]),  # T15
+        (State.LEAVING, Timeout(), State.STOPPED, [Stop(), Alarm(A)]),  # T16
     ],
 )
 def test_transitions(state: State, msg: Message, next_state: State, actions: list[Message]) -> None:
@@ -106,7 +126,7 @@ def _drive(
 
 def test_run_loop_normal_path() -> None:
     """J1 through the run loop: Granted is not logged here (the coordinator logs
-    it); the dwell timer is cancelled by Done (T4)."""
+    it); the dwell timer is cancelled by Done (T4) and move timers by InZone/Clear."""
     ctx = RunContext(speed=1)
     inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
     c = RobotController(ctx, A, T, inbox, to_hw, to_co)
@@ -116,18 +136,21 @@ def test_run_loop_normal_path() -> None:
         "In(A, Job)",
         "Out(A, Request)",
         "Out(A, Move(In))",
+        "Out(A, StartTimer(2000))",
         "In(A, InZone)",
         "Out(A, StartTimer(5000))",
         "In(A, Done)",
         "Out(A, StopTimer)",
         "Out(A, Move(Out))",
+        "Out(A, StartTimer(2000))",
         "In(A, Clear)",
+        "Out(A, StopTimer)",
         "Out(A, Release)",
     ]
 
 
 def test_run_loop_dwell_timeout() -> None:
-    """A1/P4/T5: with no Done, the dwell timer fires and the robot auto-leaves.
+    """A1/P5/T5: with no Done, the dwell timer fires and the robot auto-leaves.
     A short MAX_DWELL keeps the test fast; note no StopTimer (the timer fired)."""
     fast = Timing(
         max_dwell=200, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000
@@ -141,15 +164,17 @@ def test_run_loop_dwell_timeout() -> None:
         "In(A, Job)",
         "Out(A, Request)",
         "Out(A, Move(In))",
+        "Out(A, StartTimer(2000))",
         "In(A, InZone)",
         "Out(A, StartTimer(200))",
         "In(A, Timeout)",
         "Out(A, Move(Out))",
+        "Out(A, StartTimer(2000))",
     ]
 
 
 def test_run_loop_emergency_stop() -> None:
-    """E1/P3/T7: a Stop from the coordinator stops the robot and latches. The
+    """E1/P4/T7: a Stop from the coordinator stops the robot and latches. The
     received Stop is not logged (the coordinator logs it, Table 4); a later Job
     is still logged as received (D8) but produces nothing, since STOPPED is
     latched (D6/D7)."""
@@ -162,9 +187,65 @@ def test_run_loop_emergency_stop() -> None:
         "In(A, Job)",
         "Out(A, Request)",
         "Out(A, Move(In))",
+        "Out(A, StartTimer(2000))",
         "In(A, InZone)",
         "Out(A, StartTimer(5000))",
         "Out(A, Stop)",
         "Out(A, StopTimer)",
         "In(A, Job)",  # received after STOPPED, logged (D8) but ignored (D7): no Out follows
     ]
+
+
+@pytest.mark.parametrize(
+    ("messages", "expected_log"),
+    [
+        (
+            [Job(), Granted(A)],
+            [
+                "In(A, Job)",
+                "Out(A, Request)",
+                "Out(A, Move(In))",
+                "Out(A, StartTimer(200))",
+                "In(A, Timeout)",
+                "Out(A, Stop)",
+                "Out(A, Alarm)",
+            ],
+        ),
+        (
+            [Job(), Granted(A), InZone(), Done()],
+            [
+                "In(A, Job)",
+                "Out(A, Request)",
+                "Out(A, Move(In))",
+                "Out(A, StartTimer(200))",
+                "In(A, InZone)",
+                "Out(A, StartTimer(5000))",
+                "In(A, Done)",
+                "Out(A, StopTimer)",
+                "Out(A, Move(Out))",
+                "Out(A, StartTimer(200))",
+                "In(A, Timeout)",
+                "Out(A, Stop)",
+                "Out(A, Alarm)",
+            ],
+        ),
+    ],
+    ids=["T15_entering_timeout", "T16_leaving_timeout"],
+)
+def test_run_loop_move_timeout(messages: list[Message], expected_log: list[str]) -> None:
+    """P6/T15/T16: an unconfirmed Move(In) or Move(Out) fires Timeout after
+    MOVE_TIMEOUT, stops the drive, raises Alarm to the coordinator, and latches
+    STOPPED."""
+    fast = Timing(
+        max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=200
+    )
+    ctx = RunContext(speed=1)
+    inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
+    c = RobotController(ctx, A, fast, inbox, to_hw, to_co)
+    _drive(c, inbox, messages, settle=0.4)
+    assert c.state is State.STOPPED
+    assert [e.text for e in ctx.log()] == expected_log
+    co_msgs: list[Message] = []
+    while not to_co.empty():
+        co_msgs.append(to_co.get_nowait())
+    assert co_msgs == [Request(A), Alarm(A)]

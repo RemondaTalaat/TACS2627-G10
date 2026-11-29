@@ -5,5 +5,7 @@ In(A, InZone)
 t1: Out(A, StartTimer(5000))
 In(A, Timeout)              after 5000 of t1  within 5000 of t1    # P5: MAX_DWELL
 Out(A, Move(Out))
+Out(A, StartTimer(2000))
 In(A, Clear)
+Out(A, StopTimer)
 Out(A, Release)

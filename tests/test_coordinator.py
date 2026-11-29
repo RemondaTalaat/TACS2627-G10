@@ -1,8 +1,9 @@
 """Unit tests for the coordinator (M2): the decision function including every
 guard and the latched Emergency, and a threaded test of the run loop over the
-FIFO hand-over and the emergency stop (SPEC.md, Figure 6; TEST.md criterion 3).
+FIFO hand-over, the emergency stop, and the move-timeout alarm (SPEC.md,
+Figure 5; TEST.md criterion 3).
 
-    # Verifies: M2 (T10-T14), the FIFO queue, D7 (latched), the logging rule
+    # Verifies: M2 (T10-T14, T17), P6, the FIFO queue, D7 (latched), the logging rule
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 
 from cell.coordinator import Coordinator, Kind, State, on_input
 from cell.messages import (
+    Alarm,
     CurtainBroken,
     Granted,
     Message,
@@ -47,6 +49,12 @@ FREE = State(Kind.FREE)
             CurtainBroken(),
             (State(Kind.EMERGENCY, A, (B,)), [Stop(robot=A)]),
         ),
+        # T17: a move-timeout alarm from the holder latches Emergency with no stop
+        (
+            State(Kind.HELD, A, (B,)),
+            Alarm(A),
+            (State(Kind.EMERGENCY, A, (B,)), []),
+        ),
     ],
 )
 def test_transitions(state: State, msg: Message, expected: tuple[State, list[Message]]) -> None:
@@ -59,14 +67,17 @@ def test_transitions(state: State, msg: Message, expected: tuple[State, list[Mes
         # a request from the holder, or from a robot already queued, is ignored
         (State(Kind.HELD, A, ()), Request(A)),
         (State(Kind.HELD, A, (B,)), Request(B)),
-        # a release from a robot that is not the holder is ignored
+        # a release or alarm from a robot that is not the holder is ignored
         (State(Kind.HELD, A, ()), Release(B)),
-        # a curtain break while free (no robot in the zone) is ignored
+        (State(Kind.HELD, A, ()), Alarm(B)),
+        # a curtain break or alarm while free (no robot in the zone) is ignored
         (FREE, CurtainBroken()),
         (FREE, Release(A)),
+        (FREE, Alarm(A)),
         # EMERGENCY is latched: nothing changes it (D7)
         (State(Kind.EMERGENCY, A, ()), Request(B)),
         (State(Kind.EMERGENCY, A, ()), Release(A)),
+        (State(Kind.EMERGENCY, A, ()), Alarm(A)),
         (State(Kind.EMERGENCY, A, ()), CurtainBroken()),
     ],
 )
@@ -130,3 +141,27 @@ def test_run_loop_fifo_and_emergency() -> None:
     assert _drain(to_a) == [Granted(A), Granted(A), Stop(robot=A)]
     assert _drain(to_b) == [Granted(B)]
     assert co.state.kind is Kind.EMERGENCY
+
+
+def test_run_loop_alarm_latches_emergency_without_logging() -> None:
+    """P6/T17: Alarm from the holder latches Emergency, sends no outputs, and
+    is not double-logged by the coordinator (the controller logs Out(..., Alarm))."""
+    ctx = RunContext(speed=1)
+    inbox = ctx.new_inbox()
+    to_a, to_b = ctx.new_inbox(), ctx.new_inbox()
+    co = Coordinator(ctx, inbox, {A: to_a, B: to_b})
+    thread = threading.Thread(target=co.run)
+    thread.start()
+    try:
+        messages: list[Message] = [Request(A), Request(B), Alarm(A), CurtainBroken()]
+        for message in messages:
+            ctx.send(inbox, message)
+            time.sleep(0.05)
+    finally:
+        ctx.request_stop()
+        thread.join(timeout=2)
+
+    assert [e.text for e in ctx.log()] == ["LockOut(Granted(A))", "LockIn(CurtainBroken)"]
+    assert _drain(to_a) == [Granted(A)]
+    assert _drain(to_b) == []
+    assert co.state == State(Kind.EMERGENCY, A, (B,))

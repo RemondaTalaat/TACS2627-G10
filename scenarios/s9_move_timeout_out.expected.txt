@@ -1,0 +1,17 @@
+# Expected log of S9 (E1; P1, P6; T16, T17). Written from SPEC.md M1 and M2;
+# never from the program's output. Nothing follows the alarm: A never clears
+# or releases the zone.
+In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+Out(A, StartTimer(2000))
+In(A, InZone)
+Out(A, StartTimer(5000))
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))
+t1: Out(A, StartTimer(2000))
+In(A, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
+Out(A, Stop)
+Out(A, Alarm)

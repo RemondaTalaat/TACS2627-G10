@@ -1,0 +1,8 @@
+# S9 (E1; P1, P6; T16, T17): robot A enters and finishes its job, then starts
+# moving out, but its clear sensor never reports (stuck = a out). On
+# MOVE_TIMEOUT (2000 ms), A stops the drive, raises Alarm to the coordinator,
+# and latches Stopped; the coordinator latches Emergency and keeps A as holder.
+travel = 1000
+work = 500
+dispatch a at 0
+stuck = a out

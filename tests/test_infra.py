@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from cell.messages import (
+    Alarm,
     Clear,
     CurtainBroken,
     Done,
@@ -43,6 +44,7 @@ def test_core_renders_every_controller_message() -> None:
     assert core(Stop()) == "Stop"  # robot is dropped: it is the entry's first field
     assert core(Request(A)) == "Request"
     assert core(Release(A)) == "Release"
+    assert core(Alarm(A)) == "Alarm"
     assert core(StartTimer(5000)) == "StartTimer(5000)"
     assert core(StopTimer()) == "StopTimer"
     assert core(Timeout()) == "Timeout"
@@ -65,6 +67,8 @@ def test_lock_core_renders_every_coordinator_message() -> None:
 def test_lock_core_rejects_a_controller_message() -> None:
     with pytest.raises(ValueError, match="coordinator-logged"):
         lock_core(Job())
+    with pytest.raises(ValueError, match="coordinator-logged"):
+        lock_core(Alarm(A))
     # a Stop with no robot is the controller->hardware stop, not a coordinator one
     with pytest.raises(ValueError, match="coordinator-logged"):
         lock_core(Stop())

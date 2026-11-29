@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 
 from cell.cell import Cell
-from cell.messages import Entry, Robot
+from cell.messages import Entry, Motion, Robot
 from cell.robot_controller import Timing
 from cell.robot_hardware import Config
 from cell.run_context import RunContext
@@ -19,6 +19,7 @@ from cell.run_context import RunContext
 END_MARGIN_MS = 2000  # the "+ 2 s" of TEST.md, section 3.2, after ZONE_LIMIT
 
 _ROBOTS = {"a": Robot.A, "b": Robot.B}
+_MOTIONS = {"in": Motion.IN, "out": Motion.OUT}
 
 
 @dataclass
@@ -27,12 +28,13 @@ class Scenario:
     work_ms: int = 500
     dispatches: list[tuple[Robot, int]] = field(default_factory=list)
     curtain_ms: int | None = None
+    stuck: tuple[Robot, Motion] | None = None
 
 
 def parse_scenario(text: str) -> Scenario:
     """Parse a scenario file (TEST.md, section 3.3). Lines:
-    ``travel = N`` | ``work = N`` | ``dispatch a at N`` | ``curtain at N``;
-    ``#`` starts a comment."""
+    ``travel = N`` | ``work = N`` | ``dispatch a at N`` | ``curtain at N`` |
+    ``stuck = a in``; ``#`` starts a comment."""
     sc = Scenario()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
@@ -46,6 +48,8 @@ def parse_scenario(text: str) -> Scenario:
             sc.dispatches.append((_ROBOTS[m.group(1)], int(m.group(2))))
         elif m := re.fullmatch(r"curtain\s+at\s+(\d+)", line):
             sc.curtain_ms = int(m.group(1))
+        elif m := re.fullmatch(r"stuck\s*=\s*([ab])\s+(in|out)", line):
+            sc.stuck = (_ROBOTS[m.group(1)], _MOTIONS[m.group(2)])
         else:
             raise ValueError(f"scenario line {number}: cannot parse {line!r}")
     sc.dispatches.sort(key=lambda d: d[1])
@@ -77,7 +81,19 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
     """
     ctx = RunContext(speed)
     timing = Timing.SPEC
-    cell = Cell(ctx, timing, Config(travel_ms=scenario.travel_ms, work_ms=scenario.work_ms))
+    configs = {
+        robot: Config(
+            travel_ms=scenario.travel_ms,
+            work_ms=scenario.work_ms,
+            stuck=(
+                scenario.stuck[1]
+                if scenario.stuck is not None and scenario.stuck[0] == robot
+                else None
+            ),
+        )
+        for robot in Robot
+    }
+    cell = Cell(ctx, timing, configs)
 
     # The operator's whole script, in time order: a robot to dispatch to, or
     # None for the curtain. A dispatch planned for the same instant as the

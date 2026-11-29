@@ -8,7 +8,7 @@ scenario (SPEC.md, section 3.4, Table 5).
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from .coordinator import Coordinator
 from .messages import CurtainBroken, Dispatch, Robot
@@ -24,10 +24,13 @@ class Cell:
     are the inboxes: a component is given the inboxes it sends to, and never
     gets a queue from another component (D1)."""
 
-    def __init__(self, ctx: RunContext, timing: Timing, config: Config) -> None:
+    def __init__(
+        self, ctx: RunContext, timing: Timing, config: Config | Mapping[Robot, Config]
+    ) -> None:
         self.ctx = ctx
         self.timing = timing
         self.config = config
+        configs = {robot: config for robot in Robot} if isinstance(config, Config) else config
         # One bounded, blocking inbox per component (RunContext.QUEUE).
         self._to_hardware = {robot: ctx.new_inbox() for robot in Robot}
         self._to_controller = {robot: ctx.new_inbox() for robot in Robot}
@@ -46,7 +49,7 @@ class Cell:
         }
         self._hardware = {
             robot: RobotHardware(
-                ctx, robot, config, self._to_hardware[robot], self._to_controller[robot]
+                ctx, robot, configs[robot], self._to_hardware[robot], self._to_controller[robot]
             )
             for robot in Robot
         }
