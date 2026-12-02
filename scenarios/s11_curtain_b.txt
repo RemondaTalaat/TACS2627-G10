@@ -1,0 +1,9 @@
+# S11, the curtain stops robot B (E1; P1, P4): the mirror image of S2. B takes
+# the zone first and A is queued behind it; while B is working, the light
+# curtain is broken. The coordinator must stop B, the robot that holds the
+# zone, not A; A is never granted the zone.
+travel = 1000
+work = 5000
+dispatch b at 0
+dispatch a at 500
+curtain at 1500

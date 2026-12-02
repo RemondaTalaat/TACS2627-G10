@@ -1,0 +1,11 @@
+# S10, the longest wait (J4, A1; P2, P3, P5): robot A takes the zone and its
+# job runs past MAX_DWELL, so A stays as long as it may and leaves on its dwell
+# timer. Robot B, dispatched just after A is granted, waits for all of it:
+# A's entry, its whole stay and its exit. B's Request must still be granted
+# within GRANT_LIMIT, and B be in the zone within ZONE_LIMIT.
+# travel = 1500 makes the moves slow (still 500 ms inside MOVE_TIMEOUT, so no
+# P6 alarm), which brings B's wait close to the bounds.
+travel = 1500
+work = 7000
+dispatch a at 0
+dispatch b at 500

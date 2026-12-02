@@ -1,0 +1,17 @@
+# Expected log of S11 (E1; P1, P4). Written from S2's description in TEST.md,
+# section 2, with A and B swapped; never from the program's output. The stop
+# goes to B, the holder (T14, D10). Nothing follows the stop: A, queued, never
+# enters.
+In(B, Job)
+Out(B, Request)
+LockOut(Granted(B))
+Out(B, Move(In))
+Out(B, StartTimer(2000))
+In(A, Job)
+Out(A, Request)
+In(B, InZone)
+Out(B, StartTimer(5000))
+t1: LockIn(CurtainBroken)
+LockOut(Stop(B))
+Out(B, Stop)                within 1000 of t1     # P4: STOP_LIMIT
+Out(B, StopTimer)
