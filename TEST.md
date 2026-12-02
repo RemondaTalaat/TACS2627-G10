@@ -99,7 +99,7 @@ sequenceDiagram
     loop each scenario file
         T->>F: read s1_main.txt, s1_main.expected.txt
         T->>R: run(scenario, speed)
-        R->>C: start(timing, hardware config, context)
+        R->>C: Cell(context, timing, hardware config), start()
         loop the operator, on the test's thread
             R->>C: Dispatch to a robot's hardware; CurtainBroken to the coordinator
             C->>X: log every message, with its time
@@ -134,7 +134,9 @@ the robots' hardware (`Dispatch`), which passes each on to its controller as
 (SPEC.md, D11). The robots' hardware is a fake that is part of the system
 (SPEC.md, D3): on `Move(In)`/`Move(Out)` it takes `TRAVEL` and then reports
 `InZone`/`Clear`; after entering, it runs the job for `WORK_TIME` and reports
-`Done`; on `Stop` it halts and cancels any pending `Done`; unless the scenario
+`Done`; on `Move(Out)` it gives up the job, so a `Done` still pending is never
+reported (a robot that leaves on its dwell timer, S4 and S10, never reports
+`Done` after it); on `Stop` it halts and cancels any pending `Done`; unless the scenario
 makes a drive stuck on entry or exit (`stuck = a in` for S3, `stuck = a out`
 for S9).
 

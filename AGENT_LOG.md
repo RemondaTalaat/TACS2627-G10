@@ -272,6 +272,12 @@ sensor instead of at the move command.
   before the tests ran.
 - **What is kept:** the tests, which `main` did not have, adapted to `main`'s
   `Cell` and driver (see the next entry).
+- **`Cell.start` and Table 5, resolved.** The specification was changed to
+  match the code, since `main`'s `Cell`, the test driver and every test already
+  build the cell that way: SPEC.md, Table 5, now gives
+  `Cell(context, timing, hardware config)` and `start()`; the test
+  architecture diagram in TEST.md, section 3.1, and CLAUDE.md's architecture
+  rule say the same. No code changed.
 
 ---
 
@@ -317,6 +323,13 @@ sensor instead of at the move command.
   Table 5, only say `Stop` cancels it. S4 relies on the same thing. The
   specification was completed; the expected logs did not change.
 
+### Corrections (2026-12-02, later)
+
+- **The specification completed**, as above: SPEC.md, Table 5 (`RobotHardware`),
+  and TEST.md, section 3.2, now say that `Move(Out)` gives up the job and
+  cancels a pending `Done`. No code or expected log changed; `pytest` still
+  passes.
+
 ---
 
 ## Rejected or corrected, per member
@@ -343,5 +356,6 @@ Section 7 asks each of us for at least two, in our own words.
   2. **Leaving `T16` (`Leaving` timeout) without an end-to-end scenario (`TEST.md`).** The agent initially proposed covering `T16` (drive fails to confirm `Move(Out)`) only via unit tests, restricting the scenario table to `S3` (`Entering` timeout). I corrected this to add scenario `S9` (`stuck = a out`), ensuring 100% end-to-end transition coverage (`T1`–`T17`) across threaded runs as required by `TEST.md` Criterion 1.
 
 - **Tiago Simões:**
-  1. *(to fill in)*
-  2. *(to fill in)*
+  1. **An expected log that depended on behavior which the specification didn't mention.** Checking the agent's expected log for S10 against SPEC.md, it is seen that it depends on the assumption that A's pending `Done` will never come after A moves out due to its dwell time. But while the fake hardware cancels the `Done` when `Move(Out)` is called, TEST.md 3.2 and SPEC.md Table 5 mention only that `Stop` cancels it. This is true for S4 as well. A hardware constructed based on the specification alone would produce `In(A, Done)` in its log after A is released and fail the scenarios, so the specification is complete, the expected logs haven't been modified.
+
+  2. **A contradiction between SPEC.md Table 5 and the code about the starting of `Cell`.** The table, prepared in collaboration with the agent, states `start(timing, hardware config, context)`, while the code accepts timing and hardware config in the constructor and `start()` doesn't take any parameters. It came to light during my implementation of `Cell` and I have fixed the table according to the code, as every test constructs the cell in the same way anyway. Same is mentioned by TEST.md test architecture diagram and CLAUDE.md architecture rule,and I corrected them too.

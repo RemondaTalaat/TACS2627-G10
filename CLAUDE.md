@@ -14,10 +14,11 @@ a property or an expected log to make a test pass.**
   a decision function `on_input(state, message) -> (new_state, actions)` that
   **only decides** (no I/O, no threads, no clock), and a thread (`run`) that
   does what was decided.
-- `Cell.start` starts the whole system, the fake hardware included: it creates
-  the components' inbox queues and starts their threads, and is given the
-  robots' times (D9) and the hardware settings. Components get their queues
-  there, never from each other. It knows nothing of the scenario.
+- `Cell` builds the whole system, the fake hardware included: its constructor
+  is given the robots' times (D9) and the hardware settings, and creates the
+  components and their inbox queues; `Cell.start` starts their threads.
+  Components get their queues there, never from each other. It knows nothing
+  of the scenario.
 - The controller uses only the real clock. Running faster than real time is the
   test driver's job: it gives shorter times, speeds up the environment the same
   way, and converts the log back.
