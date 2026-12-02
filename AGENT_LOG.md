@@ -222,6 +222,103 @@ sensor instead of at the move command.
 
 ---
 
+## 2026-11-26: the `Cell` assembler
+
+**Member:** Tiago Simões. **Tool / model:** Claude Opus 5.5.
+
+- **Goal:** implement `Cell` (SPEC.md, Table 5), one of the three missing
+  pieces, with the fake hardware and the test driver, before S1 can run.
+- **Context:** SPEC.md, TEST.md, CLAUDE.md, and the existing `RobotController`,
+  `Coordinator`, `RobotHardware` and `RunContext`.
+- **Asked:** first, explain the project and its status; then implement `Cell`
+  so that it works, test first.
+- **Serves:** D1, D3, D9, D11.
+
+### What I accepted, and how I checked it
+
+- **Test first.** `tests/test_cell.py` was written before the code and failed
+  (2 failed, `NotImplementedError`). It checks that five threads start and all
+  end on `stop`, and that the curtain reaches the coordinator
+  (`LockIn(CurtainBroken)`).
+- **The wiring.** One bounded inbox per component, created in `Cell` and never
+  passed between components. `dispatch` goes to the robot's hardware inbox, not
+  its controller's (D3). `curtain_broken` goes to the coordinator (D11).
+- **`stop` never hangs.** Every `join` has a timeout, so no thread can hang the
+  run.
+- **The checks.** Before: 41 passed, 7 failed (the scenarios). After: 43
+  passed, 1 xfailed, 7 failed (the scenarios still needed the hardware and the
+  test driver). `ruff` and `mypy src tests` were clean.
+
+### Found along the way
+
+- **The README's install command does not work.** `pip install -e ".[dev]"`
+  needs `extras`, but `pyproject.toml` declares a `dependency-groups` table (CI
+  uses `pip install --group dev`). To fix in the README.
+- **`Cell.start` differs from Table 5.** The table says
+  `start(timing, hardware config, context)`, but the code takes them in the
+  constructor, with `start()` taking nothing. Either the table or the code
+  should change.
+
+### Corrections (2026-12-02)
+
+- **Parallel work on the same piece.** `Cell` and the test driver were also
+  written on other branches at the same time, and those versions reached
+  `main` first (PR #4 and the P6 commit). The versions on `main` are kept,
+  since they also carry the P6 `stuck` fault, and mine, on `feat/cell-wiring`,
+  are not merged.
+- **A slip in the agent's test driver:** it left a half-written placeholder
+  block in `run` (a list built with a `Cell` that did not yet exist). The
+  editor's diagnostics ("`Cell` is not defined") caught it, and it was removed
+  before the tests ran.
+- **What is kept:** the tests, which `main` did not have, adapted to `main`'s
+  `Cell` and driver (see the next entry).
+
+---
+
+## 2026-12-02: the missing tests (S10, S11, `Cell` and driver tests)
+
+**Member:** Tiago Simões. **Tool / model:** Claude Opus 5.5.
+
+- **Goal:** close two gaps recorded in the 22 Nov review: P2 and P3 were never
+  challenged, and no scenario stopped robot B. Also bring the `Cell` and
+  test-driver tests from `feat/cell-wiring` to `main`.
+- **Context:** `main` after PR #4 and the P6 commit (59 tests passing), SPEC.md
+  (M1 with the P6 move timers, M2), TEST.md, CLAUDE.md.
+- **Asked:** review `main` and list what is left; then port my agent-log entry
+  and write the missing tests.
+- **Serves:** P1, P2, P3, P4, P5, D1, D3, D11.
+
+### What I accepted, and how I checked it
+
+- **S10, the longest wait (P2, P3, P5).** A's job runs past `MAX_DWELL` and its
+  moves are slow (`travel = 1500`, still 500 ms inside `MOVE_TIMEOUT`), so B,
+  dispatched at 0.5 s, waits for A's whole entry, stay and exit: granted after
+  about 7.5 s of the 9 s allowed. Before, the longest wait in any scenario was
+  about 0.5 s. The expected log was worked out from M1 and M2 before the first
+  run, with the cell times in its header comment.
+- **S11, the curtain stops B (P4).** The mirror of S2. To check that it has
+  teeth, the coordinator was broken on purpose to always send `Stop(A)`: S2
+  still passed and S11 failed. The coordinator was then restored.
+- **`tests/test_cell.py` and `tests/test_scenario_runner.py`**, from
+  `feat/cell-wiring`, rewritten for `main`'s `Cell` (per-robot configs, private
+  threads) and driver (no `end_ms` helper; the run length is measured
+  instead). The hardware-path test no longer needs `xfail`.
+- **TEST.md:** S10 and S11 added to the scenario table, and why they add no
+  transition.
+- **The checks.** `pytest`: 66 passed. S10 and S11 passed 10 runs each
+  (`REPEAT=10`). `ruff check .` and `mypy src tests` are clean.
+
+### What I rejected or corrected
+
+- **A gap between the fake hardware's specification and its code**, found
+  while reviewing the expected log of S10 against SPEC.md. The expected log
+  assumes A's pending `Done` never arrives once A leaves on its dwell timer.
+  The code cancels it on `Move(Out)`, but TEST.md, section 3.2, and SPEC.md,
+  Table 5, only say `Stop` cancels it. S4 relies on the same thing. The
+  specification was completed; the expected logs did not change.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -244,3 +341,7 @@ Section 7 asks each of us for at least two, in our own words.
 - **Tiago:**
   1. **Dropping `StopTimer` in transition `T4` (`SPEC.md`).** While updating `M1` for `P6`, the agent proposed removing the explicit `StopTimer` action from `T4` (`Done / Move(Out), StartTimer(MOVE_TIMEOUT)`), arguing `D5` already replaces any running timer. I rejected this because keeping `StopTimer` explicit matches `T7` and makes the cancellation of the dwell timer directly observable in the event log for `tracecheck`.
   2. **Leaving `T16` (`Leaving` timeout) without an end-to-end scenario (`TEST.md`).** The agent initially proposed covering `T16` (drive fails to confirm `Move(Out)`) only via unit tests, restricting the scenario table to `S3` (`Entering` timeout). I corrected this to add scenario `S9` (`stuck = a out`), ensuring 100% end-to-end transition coverage (`T1`–`T17`) across threaded runs as required by `TEST.md` Criterion 1.
+
+- **Tiago Simões:**
+  1. *(to fill in)*
+  2. *(to fill in)*
