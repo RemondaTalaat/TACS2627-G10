@@ -126,6 +126,16 @@ use the system only through `Cell.start`, `stop` and the messages; the system
 never uses them (SPEC.md, section 3.4). The checker can also be run by hand:
 `python tracecheck/tracecheck.py --dir scenarios tests/actuals`.
 
+#### Unit tests
+
+Unit tests complement the scenarios:
+
+- `tests/test_robot_controller.py`: M1, transition by transition and exhaustive sneak paths; the normal, dwell, stop and move-timeout run loops.
+- `tests/test_coordinator.py`: M2, transitions and guards with exhaustive sneak paths; the FIFO hand-over and emergency latch.
+- `tests/test_robot_hardware.py`: the fake hardware (D3): `Dispatch` passed on as `Job`, travel/work sensor events, `Move(Out)` cancelling `Done`, `Stop`, and stuck drives.
+- `tests/test_scenario_parser.py`: the scenario-file format of section 3.3, including defaults and malformed-line errors.
+- `tests/test_infra.py`: log rendering (Table 4) and the `RunContext` clock/log/speed rules (D8).
+
 ### 3.2 The fake environment
 
 The test driver plays the operator, on the test's thread. It dispatches jobs to
