@@ -13,8 +13,6 @@ by timed scenario tests, following the teaching team's airlock worked example.
   forbidden constructs).
 - **[AGENT_LOG.md](AGENT_LOG.md)**, **[RETROSPECTIVE.md](RETROSPECTIVE.md)**:
   the process record.
-- **[TEST_REVIEW.md](TEST_REVIEW.md)**: a review of the tests against the
-  requirements: what they cover, what they cannot catch, and what was fixed.
 
 ## Layout
 
