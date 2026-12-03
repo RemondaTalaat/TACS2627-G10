@@ -332,6 +332,44 @@ sensor instead of at the move command.
 
 ---
 
+## 2026-12-03: B-side P6 scenarios (S12, S13) and the B T17 unit case
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+- **Goal:** close the gap that P6's move-timeout path was only exercised with
+  robot A, and make the B-side coordinator claim testable rather than merely
+  asserted.
+- **Context:** SPEC.md (M1 T15/T16, M2 T17, P6, P1), TEST.md S3/S9, and the
+  review note that no scenario exercised B's move-timeout alarm.
+- **Asked:** add `stuck = b in` and `stuck = b out` scenarios with expected
+  logs written from the specification, update TEST.md, and then review whether
+  the new scenarios are redundant with the existing unit tests.
+- **Accepted:** S12 and S13, and kept S3 and S9 as well. The unit tests check
+  the decision functions, but only the scenarios exercise the threaded path and
+  the event log end to end. I checked the expected logs against S3/S9, ran the
+  full suite (`69 passed`), and ran S12/S13 ten times each with `REPEAT=10`.
+- **Corrected:** The first draft said the S12/S13 logs show the coordinator
+  latching `Emergency` and keeping B. That is not observable: the queue looks
+  the same whether or not `Emergency` is entered, so the scenarios alone would
+  not catch a coordinator that ignored B's `Alarm`. I corrected TEST.md and the
+  scenario comments, and added a B-side T17 unit case:
+  `Held(B, (A,))` + `Alarm(B)` -> `Emergency(B, (A,))`.
+- **Corrected:** The S13 description called it a "mirror of S9," but S13 also
+  dispatches A and queues it; S9 does not. I corrected the wording to "S9's exit
+  failure for B, with A queued," so the scenario, its expected log and the test
+  plan agree.
+- **No source code changed:** the controller and coordinator already handled B
+  correctly; this task was test and documentation only.
+
+### What I rejected
+
+- **Dropping S3/S9 as redundant.** The review raised whether S12/S13 made the
+  A-side scenarios redundant with the unit tests. I kept all four: the unit
+  tests cover `on_input`, while S3/S9/S12/S13 cover the real threads, the
+  hardware fake, the FIFO queue and the log.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -359,3 +397,8 @@ Section 7 asks each of us for at least two, in our own words.
   1. **An expected log that depended on behavior which the specification didn't mention.** Checking the agent's expected log for S10 against SPEC.md, it is seen that it depends on the assumption that A's pending `Done` will never come after A moves out due to its dwell time. But while the fake hardware cancels the `Done` when `Move(Out)` is called, TEST.md 3.2 and SPEC.md Table 5 mention only that `Stop` cancels it. This is true for S4 as well. A hardware constructed based on the specification alone would produce `In(A, Done)` in its log after A is released and fail the scenarios, so the specification is complete, the expected logs haven't been modified.
 
   2. **A contradiction between SPEC.md Table 5 and the code about the starting of `Cell`.** The table, prepared in collaboration with the agent, states `start(timing, hardware config, context)`, while the code accepts timing and hardware config in the constructor and `start()` doesn't take any parameters. It came to light during my implementation of `Cell` and I have fixed the table according to the code, as every test constructs the cell in the same way anyway. Same is mentioned by TEST.md test architecture diagram and CLAUDE.md architecture rule,and I corrected them too.
+
+- **Leandro:**
+  1. **An overstated coordinator rationale in the B-side P6 scenarios.** The agent's draft claimed the S12/S13 logs showed the coordinator latching `Emergency` and keeping B as holder. The log cannot show that: with or without `Emergency`, A remains queued and no `Granted(A)` follows, so the scenarios would not catch a coordinator that ignored B's `Alarm`. I corrected TEST.md and the scenario comments and required a B-side T17 unit case, so the coordinator's latch and holder behaviour are actually checked.
+  2. **S13 described as a pure mirror of S9.** S13 also dispatches A and queues it, while S9 does not, so the "mirror of S9" wording was wrong. I corrected it to "S9's exit failure for B, with A queued," which is what the scenario and the expected log test.
+  3. **Rejected dropping S3/S9 as redundant.** The unit tests do not replace the end-to-end scenarios: S3/S9/S12/S13 exercise the real threads, the fake hardware, the FIFO queue and the whole log. I kept all four.
