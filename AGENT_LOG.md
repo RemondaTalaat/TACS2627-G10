@@ -187,7 +187,7 @@ sensor instead of at the move command.
 
 ## 2026-11-29: specifying P6 (move timeout) and S3 / S9
 
-**Member:** Tiago. **Tool / model:** Antigravity CLI (AGY).
+**Member:** Tiago Oliveira. **Tool / model:** Antigravity CLI (AGY).
 
 - **Goal:** specify the week 3 movement-timeout fault (`P6`, `MOVE_TIMEOUT` = 2 s) and its end-to-end test scenarios (`S3`, `S9`) in `SPEC.md` and `TEST.md` before writing code.
 - **Context:** `SPEC.md`, `TEST.md`, and `CLAUDE.md`.
@@ -203,7 +203,7 @@ sensor instead of at the move command.
 
 ## 2026-11-29, later: test-first implementation of P6 (`S3` and `S9`)
 
-**Member:** Tiago. **Tool / model:** Antigravity CLI (AGY).
+**Member:** Tiago Oliveira. **Tool / model:** Antigravity CLI (AGY).
 
 - **Goal:** implement the movement-timeout fault (`P6`, `MOVE_TIMEOUT` = 2 s) across the system following the test-first workflow, and verify all 9 scenarios (`S1`–`S9`).
 - **Context:** updated `SPEC.md` (M1 transitions `T1`–`T9`, `T15`, `T16`; M2 transitions `T10`–`T14`, `T17`; `Alarm` message) and `TEST.md` (`S3`, `S9`, `stuck = <robot> <in|out>`).
@@ -351,7 +351,7 @@ Section 7 asks each of us for at least two, in our own words.
      `In(X, Clear)`, that bound is written into P1 itself, and the oracle has a
      test of its own.
 
-- **Tiago:**
+- **Tiago Oliveira:**
   1. **Dropping `StopTimer` in transition `T4` (`SPEC.md`).** While updating `M1` for `P6`, the agent proposed removing the explicit `StopTimer` action from `T4` (`Done / Move(Out), StartTimer(MOVE_TIMEOUT)`), arguing `D5` already replaces any running timer. I rejected this because keeping `StopTimer` explicit matches `T7` and makes the cancellation of the dwell timer directly observable in the event log for `tracecheck`.
   2. **Leaving `T16` (`Leaving` timeout) without an end-to-end scenario (`TEST.md`).** The agent initially proposed covering `T16` (drive fails to confirm `Move(Out)`) only via unit tests, restricting the scenario table to `S3` (`Entering` timeout). I corrected this to add scenario `S9` (`stuck = a out`), ensuring 100% end-to-end transition coverage (`T1`–`T17`) across threaded runs as required by `TEST.md` Criterion 1.
 
