@@ -1,0 +1,13 @@
+# Expected log of S12 (E1; P1, P6; T15, T17). Written from SPEC.md M1 and M2,
+# with A and B swapped from S3; never from the program's output. Nothing follows
+# the alarm: A, queued, is never granted the zone.
+In(B, Job)
+Out(B, Request)
+LockOut(Granted(B))
+Out(B, Move(In))
+t1: Out(B, StartTimer(2000))
+In(A, Job)
+Out(A, Request)
+In(B, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
+Out(B, Stop)
+Out(B, Alarm)
