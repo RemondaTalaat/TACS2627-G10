@@ -2,7 +2,7 @@
 (D2), plus the light curtain and the emergency stop (D10). The state machine M2
 (SPEC.md, section 3.3). ``on_input`` only decides (D4); ``run`` is the thread.
 
-    # Implements: P1, P2, P3, P4, P6, T10-T14, T17
+    # Implements: P1, P2, P3, P4, P6, T10-T14, T17, T18
 """
 
 from __future__ import annotations
@@ -45,12 +45,12 @@ State.FREE = State(Kind.FREE)
 
 def on_input(state: State, msg: Message) -> tuple[State, list[Message]]:
     """The decision function for M2. A request from the holder or a queued
-    robot, a release or alarm from a non-holder, and a curtain break or alarm
-    while free are all ignored; once in EMERGENCY every message is ignored (the
-    zone stays blocked until reset, out of scope). Review against Figure 5
-    (SPEC.md).
+    robot, a release or alarm from a non-holder, and an alarm while free are
+    ignored; a curtain break is not, free or held (T14, T18); once in EMERGENCY
+    every message is ignored (the zone stays blocked until reset, out of
+    scope). Review against Figure 5 (SPEC.md).
 
-        # Implements: P6, T17
+        # Implements: P4, P6, T17, T18
         # Verifies against: M2 (SPEC.md, section 3.3)
     """
     match state.kind, msg:
@@ -68,6 +68,11 @@ def on_input(state: State, msg: Message) -> tuple[State, list[Message]]:
                 State(Kind.EMERGENCY, holder=state.holder, queue=state.queue),
                 [Stop(robot=state.holder)],
             )
+        case Kind.FREE, CurtainBroken():  # T18 (P4: the beam is broken, zone free)
+            # Nobody holds the zone, so there is nothing to stop; latching
+            # EMERGENCY is what keeps the next Request from ever being granted,
+            # so no robot is driven in beside the person who broke the beam.
+            return State(Kind.EMERGENCY), []
         case Kind.HELD, Alarm(d) if d == state.holder:  # T17 (P6: move-timeout emergency)
             return State(Kind.EMERGENCY, holder=state.holder, queue=state.queue), []
         case _:  # ignored (D6); EMERGENCY is latched (D7)

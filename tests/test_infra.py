@@ -29,7 +29,7 @@ from cell.messages import (
     core,
     lock_core,
 )
-from cell.run_context import RunContext
+from cell.run_context import QUEUE, RunContext
 
 A = Robot.A
 
@@ -95,3 +95,12 @@ def test_log_is_in_order_and_formatted() -> None:
     # times are non-decreasing (read under the lock, in order), D8
     times = [e.time_ms for e in ctx.log()]
     assert times == sorted(times)
+
+
+def test_every_inbox_is_bounded() -> None:
+    """Every inbox is bounded and blocking (SPEC.md, section 3.4; D1): an
+    unbounded queue would let a component that cannot keep up pile messages up
+    instead of making the back pressure visible."""
+    ctx = RunContext(speed=1)
+    assert QUEUE > 0
+    assert ctx.new_inbox().maxsize == QUEUE

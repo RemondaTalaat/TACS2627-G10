@@ -90,6 +90,12 @@ _A_STOPPED_ENTERING = [  # E1 while entering: A never reports InZone (S7)
     "LockOut(Stop(A))",
     "Out(A, Stop)",
 ]
+_A_STOPPED_LEAVING = [  # E1 by move timeout: A halts part way out, never clear (S9)
+    *_A_CYCLE[:9],
+    "In(A, Timeout)",
+    "Out(A, Stop)",
+    "Out(A, Alarm)",
+]
 _B_ENTERS = ["LockOut(Granted(B))", "Out(B, Move(In))", "In(B, InZone)"]
 
 
@@ -114,6 +120,11 @@ def _trace(*texts: str) -> list[Entry]:
         # breaks P1, whether it was stopped in the zone or part way in
         (_trace(*_A_STOPPED_IN_ZONE, *_B_ENTERS), True),
         (_trace(*_A_STOPPED_ENTERING, *_B_ENTERS), True),
+        # a robot stopped by its own move timeout (S3, S9) halts part way in or
+        # out, so it keeps the zone exactly as a curtain stop does: the alarm
+        # is not an exit either, and the coordinator latches Emergency over it
+        (_trace(*_A_STOPPED_LEAVING), False),
+        (_trace(*_A_STOPPED_LEAVING, *_B_ENTERS), True),
     ],
     ids=[
         "A's cycle, then B's",
@@ -123,6 +134,8 @@ def _trace(*texts: str) -> list[Entry]:
         "A stopped entering, nothing after",
         "B enters after A was stopped in the zone",
         "B enters after A was stopped entering",
+        "A stopped leaving by its move timer, nothing after",
+        "B enters after A was stopped leaving",
     ],
 )
 def test_both_in_zone(log: list[Entry], violates: bool) -> None:

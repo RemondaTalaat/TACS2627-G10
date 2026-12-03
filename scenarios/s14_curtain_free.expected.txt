@@ -1,0 +1,10 @@
+# Expected log of S14 (E1; P1, P4; T18). Written from SPEC.md, P4 and section
+# 3.3 (M2, T18); never from the program's output. The coordinator logs the
+# break it receives (Table 4) and sends nothing: there is no holder, so no
+# LockOut(Stop(...)) may follow it. A's controller knows nothing of the
+# emergency, so its Job still produces a Request (T1); the coordinator, latched
+# in Emergency, ignores it. Nothing follows: no LockOut(Granted(A)), and so no
+# Out(A, Move(In)) either, for the rest of the run.
+LockIn(CurtainBroken)
+In(A, Job)
+Out(A, Request)

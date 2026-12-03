@@ -60,7 +60,7 @@ happens; section 2.2 says *within what limits*.
 | # | Flow | What the controller does |
 |---|---|---|
 | A1 | A robot's work is not finished by the time its allowed stay in the zone runs out. | The robot leaves the zone anyway, freeing it for the other robot; the job must be dispatched again to be finished (section 2.2, P5). |
-| E1 | The light curtain is broken while a robot holds the zone (a person reaches in), whether the robot is entering, working or leaving, or a drive fails to confirm a move within `MOVE_TIMEOUT` (section 2.2, P6). | The controller stops that robot at once and keeps the zone blocked: no robot may enter until the cell is reset. |
+| E1 | The light curtain is broken (a person reaches into the zone), whether a robot is entering, working or leaving, or no robot holds the zone at all, or a drive fails to confirm a move within `MOVE_TIMEOUT` (section 2.2, P6). | The controller stops the robot that holds the zone, if there is one, at once, and keeps the zone blocked: no robot may enter until the cell is reset. |
 
 
 ### 2.2 Non-functional requirements: temporal properties
@@ -75,7 +75,7 @@ says: safety, timeliness and robustness, each with a named time.
 | P1 | safety | The two robots are never in the zone at the same time, even partially (from the moment a robot is told to move in until it is confirmed clear). | the robots collide (severe) |
 | P2 | bounded response | A robot's `Request` for the zone is answered by `Granted` within `GRANT_LIMIT` = 9 s, unless an emergency comes first. This is the worst case: the other robot has just been granted the zone, so it enters (`MOVE_TIMEOUT`), stays as long as it may (`MAX_DWELL`) and leaves (`MOVE_TIMEOUT`). | a robot waits for ever to be let into the zone (medium) |
 | P3 | bounded response | A `Request` is followed by that robot actually being in the zone within `ZONE_LIMIT` = 11 s (P2 plus this robot's own entry, `MOVE_TIMEOUT`), unless an emergency comes first. | a robot is granted the zone but never reaches it (medium) |
-| P4 | safety + bounded response | When the light curtain is broken while a robot holds the zone (entering, in it, or leaving), that robot is commanded to stop within `STOP_LIMIT` = 1 s, and no robot enters the zone afterwards until reset (E1). | a robot moves next to a person (severe) |
+| P4 | safety + bounded response | When the light curtain is broken, a robot that holds the zone (entering, in it, or leaving) is commanded to stop within `STOP_LIMIT` = 1 s, and no robot enters the zone afterwards until reset, whether or not a robot held it at the break (E1). | a robot moves next to a person (severe) |
 | P5 | timing | A robot in the zone starts leaving when its work is done or when `MAX_DWELL` = 5 s has elapsed since it entered, whichever happens first (A1). | a robot that never finishes keeps the other waiting for ever (P2, P3) (medium) |
 | P6 | robustness | A move (in or out) not confirmed by its sensor (`InZone` or `Clear`) within `MOVE_TIMEOUT` = 2 s raises the alarm (`Alarm`) and stops the robot at that moment, and only then (E1). | a stuck or failed drive leaves the controller waiting without halting or alerting |
 
@@ -90,8 +90,14 @@ is part of the design (section 3.1).
 **Assumptions for the bounded-response properties.** P2 and P3 hold only while
 the holding robot's own movements and work are themselves bounded (it enters,
 stays at most `MAX_DWELL`, and leaves): a robot cannot enter the zone if the
-other never leaves it. P4 holds while a robot that holds the zone obeys the
-stop command.
+other never leaves it. They also hold only while the cell has not latched
+`Emergency`: a broken curtain, with the zone held (T14) or free (T18), and a
+move-timeout `Alarm` (T17) all end the obligation to grant the zone -- for the
+request already waiting and for every later one, since the zone then stays
+blocked until the reset that section 2.4 excludes. So "unless an emergency comes
+first" in P2 and P3 means before the zone is granted, which includes an
+emergency latched before the request was even made (S14). P4 holds while a robot
+that holds the zone obeys the stop command.
 
 
 ### 2.3 Main journey, as the cell sees it
@@ -195,7 +201,10 @@ is logged twice, and the expected logs keep the **sent** copy
 the receiving side's copy is dropped. Messages between the environment and the hardware
 (`Dispatch`) are not logged; they reach the controller as `Job`. The curtain,
 owned by the coordinator (D10, D11), is logged by it as received,
-`LockIn(CurtainBroken)`.
+`LockIn(CurtainBroken)`. A message is logged when it arrives or is sent,
+whatever the state machine then does with it (D8): one with no transition is
+logged as received and nothing follows it, which is how an expected log shows
+that it was ignored rather than acted on (D6, and S12's second `In(A, Job)`).
 
 #### Table 4. Messages
 
@@ -358,6 +367,7 @@ stateDiagram-v2
         next --> Free: T12 [queue empty]
         next --> Held: T13 [queue not empty] / holder = take first of queue, Granted(holder)
         Held --> Emergency: T14 CurtainBroken / Stop(holder)
+        Free --> Emergency: T18 CurtainBroken /
         Held --> Emergency: T17 Alarm(d) [d = holder] /
     }
 ```
@@ -366,17 +376,23 @@ stateDiagram-v2
 held by one robot, with a FIFO queue of the robots waiting for it (D2). A
 release goes through a choice, on whether a robot is waiting (T12 or T13). A
 broken curtain while the token is held stops the holder and latches
-`Emergency` (T14, D10); a move-timeout `Alarm` from the holder also latches
-`Emergency` without sending a duplicate stop (T17).*
+`Emergency` (T14, D10); broken while the token is free it latches `Emergency`
+with nobody to stop, so that no robot is let into a zone whose beam is broken
+(T18, P4); a move-timeout `Alarm` from the holder also latches `Emergency`
+without sending a duplicate stop (T17).*
 
 Variables: `holder`, the robot that has the token (in the code, part of the
 state, `Held(holder)`); and `queue`, the waiting robots in FIFO order, empty
 when `Free`. A `Request` from the holder or from a robot already in the queue,
-and a `Release` or `Alarm` from a robot that is not the holder, are ignored. A
-`CurtainBroken` or `Alarm` while `Free` (no robot in the zone) is ignored, and
-once in `Emergency` every message is ignored: the zone stays blocked until
-reset, which is out of scope (section 2.4). In `Emergency` the coordinator keeps
-the holder, so the stopped robot is never asked to move again.
+and a `Release` or `Alarm` from a robot that is not the holder, are ignored. An
+`Alarm` while `Free` is ignored, since no robot is moving to raise one; a
+`CurtainBroken` while `Free` is not, because the beam is broken whether or not
+a robot is in the zone: it latches `Emergency` with no holder and nothing to
+stop (T18), so the next `Request` is never granted and nobody is driven in
+beside the person who broke it (P4). Once in `Emergency` every message is
+ignored: the zone stays blocked until reset, which is out of scope
+(section 2.4). In `Emergency` the coordinator keeps the holder it had, so a
+stopped robot is never asked to move again.
 
 
 ### 3.4 Implementation modules and dependencies
@@ -414,7 +430,7 @@ module uses `Messages`, the shared vocabulary. The test driver, which uses
 | `Cell` (`cell.py`) | starts the system: creates the inbox queues of the five components, starts their threads, and stops them; knows nothing of the operator or the scenario. Queues are bounded and blocking. | `Cell(context, timing, hardware config)`, which creates the queues and the components; `start()`, which starts their threads; the operator inputs (`Dispatch` to a robot's hardware) and the curtain input (`CurtainBroken` to the coordinator); `stop()` |
 | `RobotController` (`robot_controller.py`) | one robot's controller: the state machine M1 and its own timer (D5); its state belongs to its thread | the required times `MAX_DWELL`, `MOVE_TIMEOUT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `STOP_LIMIT`; `Timing`, with `Timing.SPEC` (D9); `State`; the decision function `on_input` (D4); `run`, the robot's thread |
 | `Coordinator` (`coordinator.py`) | the token and the FIFO queue of waiting robots (D2); the light curtain and the emergency stop (D10); its state belongs to its thread | `State`; the decision function `on_input`; `run`, its thread |
-| `RobotHardware` (`robot_hardware.py`) | fake drive and sensors of one robot: on `Move(In)`/`Move(Out)` it takes `TRAVEL` and then reports `InZone`/`Clear` (unless configured as stuck for that direction, S3/S9); it runs a job for `WORK_TIME` and reports `Done`, unless `Move(Out)` comes first, which gives up the job and cancels that `Done`; it passes a `Dispatch` on as `Job`; on `Stop` it halts (D3) | `TRAVEL`, `WORK_TIME`; `Config`; `run`, its thread |
+| `RobotHardware` (`robot_hardware.py`) | fake drive and sensors of one robot: on `Move(In)`/`Move(Out)` it takes `TRAVEL` and then reports `InZone`/`Clear` (unless configured as stuck for that direction, S3/S9); entering the zone starts the job, which takes `WORK_TIME` and reports one `Done`, unless `Move(Out)` comes first, which gives up the job and cancels that `Done`; it passes a `Dispatch` on as `Job` at once and nothing else, so a further `Dispatch` while a job is running neither starts nor restarts one (entering is what schedules the single `Done`, S12); on `Stop` it halts (D3) | `TRAVEL`, `WORK_TIME`; `Config`; `run`, its thread |
 | `RunContext` (`run_context.py`) | what the threads of one run share: the event log (under a lock, with the time read inside it, so the log is in time order), the clock (its start never changes), and the stop flag (an atomic boolean, read by every thread at least every `POLL`); helpers for queues and threads | `now`, `log`, `stop`, `stopped`, `run`; `send`; `POLL`, `QUEUE` |
 | `Messages` (`messages.py`) | the shared vocabulary: every message of section 3.1 and the log entry; immutable data, no behaviour; depends on nothing | `Robot`, `Motion`; the messages (`Dispatch`, `Job`, `InZone`, `Clear`, `Done`, `Move`, `Stop`, `Request`, `Release`, `Alarm`, `Granted`, `CurtainBroken`, `StartTimer`, `StopTimer`, `Timeout`); the log entry `Entry` |
 
@@ -440,5 +456,5 @@ the `RunContext` (D8); the robots are given their times when the cell starts
 | D7 | `Stopped` and `Emergency` are latched, and keep the token. | safety before service: the zone stays blocked until the cell is reset | P1, P4, P6 |
 | D8 | All messages are logged with their time, including internal ones. | the tests can check the whole system, the protocol between components included | all |
 | D9 | The robots' times are parameters, given when the cell starts; the controller uses only the real clock. | the tests run faster by giving shorter times; the times can be calibrated without changing the code | P2 to P6 |
-| D10 | The coordinator owns the light curtain and drives the emergency stop, because it knows which robot holds the zone (entering, in it, or leaving). | safety is decided where the shared resource lives; the stop targets exactly the robot that holds the zone, with no shared state | P1, P4 |
+| D10 | The coordinator owns the light curtain and drives the emergency stop, because it knows which robot holds the zone (entering, in it, or leaving), and whether anybody holds it at all. | safety is decided where the shared resource lives; the stop targets exactly the robot that holds the zone, with no shared state, and a break with the zone free still blocks the next entry (T18) | P1, P4 |
 | D11 | The environment trips the curtain directly into the coordinator; a fake curtain-hardware driver (as for the robots, D3) is a later refinement. | keeps the system to five components; the injection point is unambiguous for the tests | P4 |

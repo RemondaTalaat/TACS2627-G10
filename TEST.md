@@ -61,22 +61,33 @@ then the properties it challenges.
 | S9 | A drive fails to confirm `Move(Out)` (E1; P1, P6) | A enters and finishes its job, then starts moving out, but its *clear* sensor never reports. On `MOVE_TIMEOUT`, A's controller stops the drive, raises `Alarm` to the coordinator, and latches `Stopped`; the coordinator latches `Emergency` and keeps A as holder. | A at 0; travel 1 s, work 0.5 s; `stuck = a out` | the end: A's `Done`, `StopTimer`, `Move(Out)`, `StartTimer(2000)`, `Timeout` after and within `MOVE_TIMEOUT`, `Stop`, `Alarm`; nothing after | T16, T17 |
 | S10 | The longest wait (J4, A1; P2, P3, P5) | A takes the zone and its job runs past `MAX_DWELL`, with slow moves, so A uses its whole entry, stay and exit. B, dispatched just after A is granted, waits for all of it, and must still be granted within `GRANT_LIMIT` and be in the zone within `ZONE_LIMIT`: a wait of about 7.5 s of the 9 s allowed. | A at 0, B at 0.5 s; travel 1.5 s, work 7 s | all of it, up to B in the zone: A's dwell timer, B granted within `GRANT_LIMIT` and in the zone within `ZONE_LIMIT` of its `Request` | none |
 | S11 | The curtain stops robot B (E1; P1, P4) | The mirror image of S2: B takes the zone, A is queued, and the curtain is broken while B works. The coordinator must stop B, the holder, not A; A is never granted the zone. | B at 0, A at 0.5 s; work 5 s; curtain at 1.5 s | all of it: B in the zone, A queued, curtain broken, B stopped within `STOP_LIMIT`; nothing after | none |
+| S12 | A job dispatched while the robot is busy (J1; D6) | Robot A is dispatched a second job while it is still working in the zone. The second `Job` has no transition, so it is logged and ignored; A finishes its first job and the second is lost, never served. | A at 0, A at 2.5 s; travel 1 s, work 3 s | all of it: A's cycle with a second `In(A, Job)` inside it and no `Out(A, Request)` after it; nothing after A's `Release` | none |
+| S13 | A drive fails to confirm `Move(In)`, for robot B (E1; P1, P2, P6) | The mirror image of S3: B is granted the zone and its *in zone* sensor never reports, with A queued behind it. B's controller stops the drive and raises `Alarm`; the coordinator latches `Emergency` and keeps B as holder, so A is never granted the zone. | B at 0, A at 0.5 s; `stuck = b in` | all of it: B moving in, A queued, `Timeout` after and within `MOVE_TIMEOUT`, `Stop`, `Alarm`; nothing after | none |
+| S14 | The curtain is broken while the zone is free (E1; P1, P4) | The curtain is broken when no robot holds the zone, so there is nobody to stop; the beam is broken all the same, so the coordinator latches `Emergency` (T18). Robot A, dispatched 1.5 s later, requests the zone and is never granted it: nobody is driven in beside the person who broke the beam. | curtain at 0.5 s, A at 2 s; travel 1 s, work 0.5 s | all of it: the break logged with no stop, then A's `Job` and `Request`; nothing after | T18 |
 
 To test more, add a scenario file and its expected log: one test runs every
 file in the folder.
 
 Each transition has an id in SPEC.md, section 3.3: T1 to T9, T15 and T16 for
-the robot, T10 to T14 and T17 for the coordinator. The last column gives the
-transitions each scenario adds to those before it: together, S1, S2, S3, S4, S7,
-S8 and S9 take all of the transitions (T1–T17), and every state is reached
-(`Stopped` and `Emergency` by S2, S3, S7, S8 and S9). S5 and S6 add no
+the robot, T10 to T14, T17 and T18 for the coordinator. The last column gives
+the transitions each scenario adds to those before it: together, S1, S2, S3,
+S4, S7, S8, S9 and S14 take all of the transitions (T1–T18), and every state is
+reached (`Stopped` and `Emergency` by S2, S3, S7, S8, S9 and S14). S5 and S6 add no
 transition; they add journeys and concurrency. S10 and S11 add no transition
 either; they challenge properties the others leave slack: S10 brings P2 and P3
 close to their bounds (in the other scenarios a request waits at most about
 0.5 s), and S11 checks that the stop goes to the robot that holds the zone,
-since in every other fault scenario that robot is A. The coverage is designed, not
-measured: each expected log names the messages of the transitions its scenario
-adds, so a scenario that missed one would fail.
+since in every other fault scenario that robot is A. S12 to S14 add no
+transition either, and challenge what the others leave untested: S12 is the
+only scenario that dispatches a job to a robot that is not `Idle`, so it is
+the only one that checks the version 1 simplification that such a job is
+ignored and lost (D6); S13 mirrors S3 for robot B, as S11 mirrors S2, so a
+move-timeout fault is not only ever seen on A, and it is the only scenario
+that uses `stuck = b in`; and S14 breaks the curtain while the token is free,
+the one case where P4's second half has to hold with no robot to stop, which is
+the only scenario that takes T18. The coverage
+is designed, not measured: each expected log names the messages of the
+transitions its scenario adds, so a scenario that missed one would fail.
 
 
 ## 3. Test implementation
@@ -134,7 +145,9 @@ the robots' hardware (`Dispatch`), which passes each on to its controller as
 (SPEC.md, D11). The robots' hardware is a fake that is part of the system
 (SPEC.md, D3): on `Move(In)`/`Move(Out)` it takes `TRAVEL` and then reports
 `InZone`/`Clear`; after entering, it runs the job for `WORK_TIME` and reports
-`Done`; on `Move(Out)` it gives up the job, so a `Done` still pending is never
+`Done`, once per entry (a further `Dispatch` while that job runs is passed on as
+`Job`, which a busy controller ignores, and does not restart the work timer, so
+no second `Done` follows it, S12); on `Move(Out)` it gives up the job, so a `Done` still pending is never
 reported (a robot that leaves on its dwell timer, S4 and S10, never reports
 `Done` after it); on `Stop` it halts and cancels any pending `Done`; unless the scenario
 makes a drive stuck on entry or exit (`stuck = a in` for S3, `stuck = a out`

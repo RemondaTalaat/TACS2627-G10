@@ -55,6 +55,27 @@ FREE = State(Kind.FREE)
             Alarm(A),
             (State(Kind.EMERGENCY, A, (B,)), []),
         ),
+        # The same transitions with the roles swapped: the coordinator decides
+        # by who holds the token, never by which robot it is (D10). Without
+        # these, a hard-wired Robot.A would pass every case above.
+        (FREE, Request(B), (State(Kind.HELD, B, ()), [Granted(B)])),  # T10
+        (State(Kind.HELD, B, ()), Request(A), (State(Kind.HELD, B, (A,)), [])),  # T11
+        (State(Kind.HELD, B, ()), Release(B), (State(Kind.FREE), [])),  # T12
+        (State(Kind.HELD, B, (A,)), Release(B), (State(Kind.HELD, A, ()), [Granted(A)])),  # T13
+        (
+            State(Kind.HELD, B, (A,)),
+            CurtainBroken(),
+            (State(Kind.EMERGENCY, B, (A,)), [Stop(robot=B)]),
+        ),  # T14
+        (
+            State(Kind.HELD, B, (A,)),
+            Alarm(B),
+            (State(Kind.EMERGENCY, B, (A,)), []),
+        ),  # T17
+        # T18: a curtain break with the zone free latches Emergency with no
+        # holder and nothing to stop, so the next Request is never granted
+        # (P4's second half holds whether or not a robot held the zone)
+        (FREE, CurtainBroken(), (State(Kind.EMERGENCY), [])),  # T18
     ],
 )
 def test_transitions(state: State, msg: Message, expected: tuple[State, list[Message]]) -> None:
@@ -70,8 +91,9 @@ def test_transitions(state: State, msg: Message, expected: tuple[State, list[Mes
         # a release or alarm from a robot that is not the holder is ignored
         (State(Kind.HELD, A, ()), Release(B)),
         (State(Kind.HELD, A, ()), Alarm(B)),
-        # a curtain break or alarm while free (no robot in the zone) is ignored
-        (FREE, CurtainBroken()),
+        # a release or alarm while free is ignored: no robot is holding or
+        # moving, so neither can legitimately arrive (a curtain break while
+        # free is *not* ignored any more: T18, below)
         (FREE, Release(A)),
         (FREE, Alarm(A)),
         # EMERGENCY is latched: nothing changes it (D7)
@@ -83,6 +105,77 @@ def test_transitions(state: State, msg: Message, expected: tuple[State, list[Mes
 )
 def test_ignored(state: State, msg: Message) -> None:
     assert on_input(state, msg) == (state, [])
+
+
+# --- the sneak paths, exhaustively (criterion 3) ---------------------------
+# Every message the coordinator can receive (SPEC.md, Table 4), from either
+# robot, against every state M2 can be in. The parametrized cases above are
+# examples; this is the complete grid, so a transition added by mistake -- a
+# guard dropped, or Emergency no longer latched -- is caught wherever it is.
+INBOUND: list[Message] = [
+    Request(A),
+    Request(B),
+    Release(A),
+    Release(B),
+    Alarm(A),
+    Alarm(B),
+    CurtainBroken(),
+]
+
+STATES = [
+    FREE,
+    State(Kind.HELD, A, ()),
+    State(Kind.HELD, A, (B,)),
+    State(Kind.HELD, B, ()),
+    State(Kind.HELD, B, (A,)),
+    State(Kind.EMERGENCY, A, ()),
+    State(Kind.EMERGENCY, A, (B,)),
+    State(Kind.EMERGENCY, B, (A,)),
+    State(Kind.EMERGENCY),  # latched by T18: no holder, nothing to stop
+]
+
+
+def _figure5_has_a_transition(state: State, msg: Message) -> bool:
+    """True for exactly the (state, message) pairs M2 draws a transition for,
+    guards included. Written from Figure 5 (SPEC.md, section 3.3), not from
+    ``on_input``, so that the two can disagree."""
+    match state.kind, msg:
+        case Kind.FREE, Request():  # T10
+            return True
+        case Kind.HELD, Request(d):  # T11
+            return d != state.holder and d not in state.queue
+        case Kind.HELD, Release(d):  # T12 / T13
+            return d == state.holder
+        case Kind.HELD, CurtainBroken():  # T14
+            return True
+        case Kind.FREE, CurtainBroken():  # T18
+            return True
+        case Kind.HELD, Alarm(d):  # T17
+            return d == state.holder
+        case _:
+            return False
+
+
+def test_sneak_paths() -> None:
+    """Every (state, message) pair with no transition in Figure 5 is ignored:
+    the state does not change and nothing is sent (D6, D7)."""
+    for state in STATES:
+        for msg in INBOUND:
+            if _figure5_has_a_transition(state, msg):
+                continue
+            assert on_input(state, msg) == (state, []), (state, msg)
+
+
+def test_every_drawn_transition_is_implemented() -> None:
+    """The other half of criterion 3: every pair Figure 5 *does* draw must
+    change the state or send something, so a transition cannot be silently
+    missing from ``on_input``."""
+    for state in STATES:
+        for msg in INBOUND:
+            if not _figure5_has_a_transition(state, msg):
+                continue
+            next_state, actions = on_input(state, msg)
+            assert (next_state, actions) != (state, []), (state, msg)
 
 
 def test_fifo_order() -> None:

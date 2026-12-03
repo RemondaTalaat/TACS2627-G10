@@ -1,0 +1,11 @@
+# S14 (E1; P1, P4; T18): the curtain is broken while the zone is free. There is
+# no robot to stop, but the beam is broken all the same, so the coordinator
+# latches Emergency (SPEC.md, section 3.3, M2: a CurtainBroken while Free
+# "latches Emergency with no holder and nothing to stop"). Robot A, dispatched
+# 1500 ms later, requests the zone and must never be granted it: the second
+# half of P4 holds whether or not a robot held the zone at the break, so nobody
+# is driven into a zone whose beam is broken.
+travel = 1000
+work = 500
+curtain at 500
+dispatch a at 2000

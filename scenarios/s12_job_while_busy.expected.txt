@@ -1,0 +1,21 @@
+# Expected log of S12 (J1, D6). Written from SPEC.md, section 3.3 (M1, and the
+# note on a second Job while the robot is busy) and D6/D8; never from the
+# program's output. The second In(A, Job) is logged, because every message is
+# logged as received (D8), but no Out(A, Request) may follow it: the only
+# messages between it and A's own Done are none. Nothing follows A's Release
+# either, so the lost job is never served.
+t1: In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))         within 9000 of t1     # P2: GRANT_LIMIT
+Out(A, Move(In))
+Out(A, StartTimer(2000))
+In(A, InZone)               within 11000 of t1    # P3: ZONE_LIMIT
+t2: Out(A, StartTimer(5000))
+In(A, Job)
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))           within 5000 of t2     # P5: MAX_DWELL (work ends first)
+Out(A, StartTimer(2000))
+In(A, Clear)
+Out(A, StopTimer)
+Out(A, Release)
