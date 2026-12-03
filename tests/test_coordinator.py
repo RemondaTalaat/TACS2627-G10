@@ -55,6 +55,13 @@ FREE = State(Kind.FREE)
             Alarm(A),
             (State(Kind.EMERGENCY, A, (B,)), []),
         ),
+        # T17 for B: the same transition with B as holder and A queued, backing
+        # the S12/S13 claim that the coordinator keeps B and never grants A
+        (
+            State(Kind.HELD, B, (A,)),
+            Alarm(B),
+            (State(Kind.EMERGENCY, B, (A,)), []),
+        ),
     ],
 )
 def test_transitions(state: State, msg: Message, expected: tuple[State, list[Message]]) -> None:

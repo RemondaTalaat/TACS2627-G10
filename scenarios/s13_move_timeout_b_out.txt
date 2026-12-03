@@ -1,8 +1,10 @@
 # S13 (E1; P1, P6; T16, T17): robot B enters and finishes its job, then starts
 # moving out, but its clear sensor never reports (stuck = b out). On
 # MOVE_TIMEOUT (2000 ms), B stops the drive, raises Alarm to the coordinator,
-# and latches Stopped; the coordinator latches Emergency and keeps B as holder,
-# so A, queued, is never granted the zone. Mirror of S9 for robot B.
+# and latches Stopped; A, queued, is never granted the zone. The log does not
+# expose the coordinator's internal state, so the B T17 unit case checks that it
+# latches Emergency and keeps B. S9's exit failure for robot B, with A queued so
+# the log also shows A is never granted.
 travel = 1000
 work = 500
 dispatch b at 0
