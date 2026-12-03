@@ -85,6 +85,65 @@ def test_ignored(state: State, msg: Message) -> None:
     assert on_input(state, msg) == (state, [])
 
 
+# States with both holders, an empty queue and one waiting robot, plus the
+# latched emergency; the messages of SPEC.md, Table 4, that M2 receives.
+HELD_A_EMPTY = State(Kind.HELD, A, ())
+HELD_A_QUEUED = State(Kind.HELD, A, (B,))
+HELD_B_EMPTY = State(Kind.HELD, B, ())
+HELD_B_QUEUED = State(Kind.HELD, B, (A,))
+EMERGENCY_EMPTY = State(Kind.EMERGENCY, A, ())
+EMERGENCY_QUEUED = State(Kind.EMERGENCY, A, (B,))
+STATES = [
+    FREE,
+    HELD_A_EMPTY,
+    HELD_A_QUEUED,
+    HELD_B_EMPTY,
+    HELD_B_QUEUED,
+    EMERGENCY_EMPTY,
+    EMERGENCY_QUEUED,
+]
+INBOUND: list[Message] = [
+    Request(A),
+    Request(B),
+    Release(A),
+    Release(B),
+    Alarm(A),
+    Alarm(B),
+    CurtainBroken(),
+]
+
+# (state, message) pairs that M2 has a transition for (SPEC.md, Figure 5).
+HANDLED = {
+    (FREE, Request(A)),  # T10
+    (FREE, Request(B)),  # T10
+    (HELD_A_EMPTY, Request(B)),  # T11
+    (HELD_B_EMPTY, Request(A)),  # T11
+    (HELD_A_EMPTY, Release(A)),  # T12
+    (HELD_B_EMPTY, Release(B)),  # T12
+    (HELD_A_QUEUED, Release(A)),  # T13
+    (HELD_B_QUEUED, Release(B)),  # T13
+    (HELD_A_EMPTY, CurtainBroken()),  # T14
+    (HELD_A_QUEUED, CurtainBroken()),  # T14
+    (HELD_B_EMPTY, CurtainBroken()),  # T14
+    (HELD_B_QUEUED, CurtainBroken()),  # T14
+    (HELD_A_EMPTY, Alarm(A)),  # T17
+    (HELD_A_QUEUED, Alarm(A)),  # T17
+    (HELD_B_EMPTY, Alarm(B)),  # T17
+    (HELD_B_QUEUED, Alarm(B)),  # T17
+}
+
+
+def test_sneak_paths() -> None:
+    """Every (state, message) pair with no transition is ignored (D6), and
+    EMERGENCY is latched (D7). Exhaustive over the representative states and
+    the coordinator's inbound messages, so a stray transition would be caught."""
+    for state in STATES:
+        for msg in INBOUND:
+            if (state, msg) in HANDLED:
+                continue
+            assert on_input(state, msg) == (state, []), (state, msg)
+
+
 def test_fifo_order() -> None:
     """Two robots queue behind the holder; they are granted in arrival order."""
     s = FREE
