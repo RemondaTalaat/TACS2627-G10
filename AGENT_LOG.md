@@ -431,23 +431,39 @@ thing.
 
 **Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
 
-- **Goal:** add the unit tests the scenario suite cannot give: direct tests of
-  the fake hardware, an exhaustive sneak-path grid for M2, and tests for the
-  scenario-file parser; then list the unit suite in TEST.md.
+- **Goal:** close the unit-test gaps the scenario suite cannot cover: direct
+  tests of the fake hardware, an exhaustive sneak-path grid for M2, and tests
+  for the scenario-file parser; then document the unit suite in TEST.md.
 - **Context:** SPEC.md (Table 5, Figure 5, D6, D7), TEST.md sections 3.1-3.3,
   and the existing exhaustive M1 test, which M2 did not have.
 - **Asked:** add `tests/test_robot_hardware.py`, an exhaustive M2 grid in
   `tests/test_coordinator.py`, and parser tests; test-only, with no change to
   `src/`, `scenarios/` or any expected log.
 - **Accepted:** the parser tests and the TEST.md unit-test list. I dropped my
-  hardware tests and M2 grid after review: Remonda's `fix_missing_tests`
-  branch already added both, and hers match SPEC.md, including T18 (a curtain
-  break while the zone is free) and the guards of T10-T14 and T17, so keeping
-  mine would have duplicated them.
-- **Checked:** the parser assertions against TEST.md section 3.3, and each file
-  named in the unit-test list against what it actually checks. The full suite,
-  `ruff` and `mypy` pass.
-- **Corrected:** two mistakes in the parser work, below.
+  hardware tests and M2 grid: Remonda's `fix_missing_tests` branch already
+  added both, and hers match SPEC.md, including T18 (a curtain break while the
+  zone is free) and the guards of T10-T14 and T17, so keeping mine would have
+  duplicated them.
+- **Checked:** the full suite, `ruff` and `mypy` pass on the combined branch.
+- **No source code changed:** this task is test and documentation only.
+
+---
+
+## 2026-12-05, later: reviewing the parser work against TEST.md
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+- **Goal:** review the accepted parser work before opening a PR: check every
+  assertion against TEST.md section 3.3, and check each file named in the new
+  unit-test list against what it actually tests.
+- **Context:** `tests/test_scenario_parser.py`, the new TEST.md subsection, and
+  the parser in `tests/scenario_runner.py`; the rule that assertions come from
+  the specification, not from the implementation.
+- **Asked:** compare the parser tests and the unit-test list with TEST.md and
+  the test files, and correct anything the specification does not support.
+- **Corrected:** two mistakes, below; both fixed in the separate commit
+  `correct parser test and unit-test doc claims`.
+- **Checked:** `pytest` (99 passed), `ruff` and `mypy` after the corrections.
 - **No source code changed:** this task is test and documentation only.
 
 ### What I rejected or corrected
