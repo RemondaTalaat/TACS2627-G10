@@ -40,9 +40,12 @@ def test_travel_and_work_are_parsed() -> None:
     assert sc.work_ms == 250
 
 
-def test_dispatches_are_parsed_and_sorted_by_time() -> None:
+def test_dispatches_are_parsed_regardless_of_line_order() -> None:
+    # TEST.md, section 3.3, gives the dispatch lines no order, and run() sorts
+    # the script it builds from them, so the parser's own ordering is not part
+    # of the contract. Assert the entries, not the order.
     sc = parse_scenario("dispatch b at 2000\ndispatch a at 0\n")
-    assert sc.dispatches == [(A, 0), (B, 2000)]
+    assert set(sc.dispatches) == {(A, 0), (B, 2000)}
 
 
 def test_curtain_is_parsed() -> None:
