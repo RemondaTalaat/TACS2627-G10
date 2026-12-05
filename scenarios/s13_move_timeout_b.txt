@@ -1,0 +1,13 @@
+# S13 (E1; P1, P2, P6): the mirror image of S3, as S11 is of S2. It adds no
+# transition -- S3 and S9 already take T15 and T17 -- it takes them for B.
+# Robot B takes the zone and its in-zone sensor never reports (stuck = b in);
+# robot A is queued behind it. On MOVE_TIMEOUT, B's controller stops B's drive
+# and raises Alarm; the coordinator must latch Emergency keeping B, the
+# holder, so A is never granted the zone. In every other move-timeout
+# scenario the holder is A, so the alarm's holder guard (T17, M2) is only
+# checked for one robot without this.
+travel = 1000
+work = 500
+dispatch b at 0
+dispatch a at 500
+stuck = b in

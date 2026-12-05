@@ -4,11 +4,12 @@ TACS 2026/27, Assignment II, problem 10, group G10. A controller for two
 robots that share one work zone, built as concurrent active objects and checked
 by timed scenario tests, following the teaching team's airlock worked example.
 
-- **[SPEC.md](SPEC.md)**: requirements and design (context, journeys,
-  properties, state machines, design decisions).
-- **[TEST.md](TEST.md)**: the test plan, covering the criteria, the scenarios
-  S1 to S6, and how the tests are built.
-- **[CLAUDE.md](CLAUDE.md)**: the agent context file (architecture, rules,
+- **[SPEC.md](SPEC.md)**: requirements and design (context, journeys J1–J4,
+  flows A1 and E1, temporal properties P1–P6, the state machines M1 and M2, the
+  message table, and the design decisions D1–D11).
+- **[TEST.md](TEST.md)**: the test plan: the adequacy criteria, the scenarios
+  S1 to S14 with their inputs and expected logs, and how the tests are built.
+- **[CLAUDE.md](CLAUDE.md)**: the agent context file (architecture, conventions,
   forbidden constructs).
 - **[AGENT_LOG.md](AGENT_LOG.md)**, **[RETROSPECTIVE.md](RETROSPECTIVE.md)**:
   the process record.
@@ -20,39 +21,49 @@ src/cell/        the controller and fake hardware (one file per component)
 tests/           the test driver and the one test that runs every scenario
 scenarios/       scenario files (*.txt) and expected logs (*.expected.txt)
 tracecheck/      the provided log checker (Python stdlib only)
+.github/         the one command, run in CI on every push and pull request
 ```
 
 ## Status
 
-Version 1 (lean): P1 to P4, the broken-curtain fault (E1/P3), and the FIFO zone
-protocol. The movement-timeout fault (P5) and its scenario S3 are a planned
-refinement (week 3).
+Complete for version 1: the five active objects (two robot controllers, the
+coordinator and the two fake hardware threads), the FIFO zone protocol, and
+both modelled faults — the broken light curtain (E1, P4) and a drive that fails
+to confirm a move (E1, P6). 87 tests pass, `ruff` and `mypy` report no warnings.
 
-| Done | In progress (test-first, next) |
-|---|---|
-| SPEC.md, TEST.md, CLAUDE.md | the component threads (`run`) |
-| the two decision functions (`on_input`), complete and reviewable | the fake hardware timing |
-| `messages.py`, `run_context.py` | the `Cell` wiring and the test driver `run` |
-| scenarios S1, S2, S4, S5, S6 with expected logs | making S1 pass, then S2/S4/S5/S6 |
+- **Requirements:** P1 (never both robots in the zone) is checked over every
+  scenario's whole log, and P2 to P6 are checked from the log with their time
+  bounds; S10 brings P2 and P3 close to their limits.
+- **Coverage:** the 14 scenarios take every transition of both state machines
+  (T1–T18) and reach every state, as TEST.md, section 2, sets out; the decision
+  functions are reviewed against Figures 4 (M1) and 5 (M2) of SPEC.md,
+  section 3.3, including the messages that must be ignored.
+- **Out of scope** (SPEC.md, section 2.4): resetting the cell after an
+  emergency stop, and faults other than the two above.
 
-The decision functions in `robot_controller.py` and `coordinator.py` are the
-heart of the controller and map one-to-one to the state machines in SPEC.md,
-section 3.3; review them against Figures 5 and 6 first. The thread loops, the
-fake hardware, the `Cell` assembler and the test driver `run` are marked
-`NotImplementedError` with a `TODO (test-first, S1)` note: they are the minimum
-test infrastructure to complete so that S1 fails first, then passes.
+`robot_controller.py` and `coordinator.py` are the heart of the controller:
+each is a decision function, `on_input`, that maps one to one onto its state
+machine, with the thread loop beside it. Read those two first.
 
 ## Run
 
+`pytest` is the one command that runs every test: the unit tests, and every
+scenario in `scenarios/` through `tracecheck`. Only the dev tools need
+installing; `pytest` finds `src/` and `tests/` through the `pythonpath` set in
+`pyproject.toml`, so the package itself is not installed.
+
 ```
-pip install -e ".[dev]"      # or: uv sync
+pip install --group dev      # pip 25.1+, or: uv sync  (dev is a dependency group, not an extra)
 pytest                       # runs every scenario through tracecheck; checks P1
 ruff check .                 # lint, no warnings
-mypy                         # types, no warnings
-REPEAT=10 pytest             # run each scenario 10 times (S5 and flaky timing)
+mypy src tests               # types, no warnings
+REPEAT=10 pytest -k scenario # run each scenario 10 times (S5's race, and flaky timing)
 ```
 
-Check a scenario's log by hand:
+The scenarios run on real threads and the real clock, five times faster than
+real time, and the log is converted back, so logs and expected logs are in the
+cell's own time (TEST.md, section 3.4). Each run writes its log to
+`tests/actuals/<name>.actual.txt`; to check one by hand:
 
 ```
 python tracecheck/tracecheck.py scenarios/s1_main.expected.txt tests/actuals/s1_main.actual.txt --slack 1000

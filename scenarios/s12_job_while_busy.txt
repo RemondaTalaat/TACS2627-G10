@@ -1,0 +1,12 @@
+# S12 (J1, D6): a job dispatched while the robot is busy is lost. Robot A is
+# dispatched at 0 and again at 2500, while it is working in the zone. The
+# second Job has no transition in Idle's successors, so it is ignored
+# (SPEC.md, M1: "a second Job while the robot is busy is ignored ... a job
+# dispatched while the robot is not Idle is lost and must be dispatched
+# again"). A finishes its first job normally and the lost one is never served.
+# work = 3000 puts the second dispatch well inside A's stay (its dwell timer
+# would only fire at 6000) and 1500 ms clear of every other event.
+travel = 1000
+work = 3000
+dispatch a at 0
+dispatch a at 2500

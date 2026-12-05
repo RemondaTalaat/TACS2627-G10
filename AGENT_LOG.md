@@ -332,6 +332,101 @@ sensor instead of at the move command.
 
 ---
 
+## 2026-12-03: validating the tests against the requirements, and refining P4
+
+**Member:** Remonda. **Tool / model:** Claude Opus 5.5 (repository attached, with
+a second, code-blind session as the independent oracle).
+
+### What we asked, and what we accepted
+
+- **Goal:** check whether the tests verify the requirements rather than the code
+  that happens to exist, fill the gaps, and close the P4 question left open in
+  TEST_REVIEW.md, section 5.
+- **Context:** SPEC.md and TEST.md, TEST_REVIEW.md, the assignment statement
+  (sections 6 "Good enough when" and 7 "Independent oracles"), and the code.
+- **Accepted, after review:**
+  - **Three scenarios** and their expected logs, written from the state
+    machines: **S12**, the only one that dispatches a job to a robot that is not
+    `Idle` (D6: the job is logged, ignored and lost); **S13**, S3 mirrored for
+    robot B, the only one that uses `stuck = b in`; **S14**, the curtain broken
+    while the zone is free (below).
+  - **Tests the suite did not have:** a file for the fake hardware, which had
+    none although every expected log depends on its contract; an exhaustive
+    sneak-path grid for M2 (every message against every reachable state), as M1
+    already had, which is criterion 3's "events that should be ignored"; T10-T14
+    and T17 mirrored with B as holder, so a hard-wired `Robot.A` would fail; two
+    more cases for the P1 oracle, for a robot stopped by its own move timeout;
+    and a check that the inboxes are bounded.
+- **How we checked the new tests bite, rather than merely pass.** Five
+  mutations, each reverted: a `Job` accepted in any state fails S12; a curtain
+  break latching `Emergency` while free fails the old S14; an `Alarm` that hands
+  the zone on fails S3 and S13 on P1; `stuck` mis-plumbed to robot A fails S13
+  alone; a `Dispatch` that restarts the work timer fails S12 and the new
+  hardware test.
+- **The independent oracle (section 7).** The expected logs above were drafted
+  by a session that had read the code, so a second session was given SPEC.md,
+  TEST.md, the scenario files and `tracecheck`'s notation **and no source code**,
+  and re-derived the three logs from scratch. Its logs match ours line for line
+  and in the same order; it differed only in which optional time bounds to add,
+  and we adopted those (P2, P3 and P5 bounds on S12, P2 on S13). It also raised
+  the P4 gap below from the specification alone, independently of
+  TEST_REVIEW.md.
+
+### What I rejected or corrected
+
+- **A test that locked in behaviour the specification arguably forbids.** The
+  assistant's first S14 asserted that a curtain broken while the zone is free is
+  ignored and the cell carries on working: faithful to M2's prose, but it is
+  exactly the path to P4's own hazard, a robot driven in beside a person
+  (TEST_REVIEW.md, section 5). We rejected the test, not the hazard: **P4 now
+  holds whether or not a robot held the zone at the break**, M2 gained **T18**
+  (`Free` + `CurtainBroken` -> `Emergency`, no holder and nothing to stop), and
+  S14's expected log was rewritten from the new P4 **before** any code changed
+  -- three tests red, then five lines in `coordinator.py`. S11 is unaffected:
+  its break happens while B holds the zone (T14).
+- **A wrong traceability label.** S13 was filed under P4 in its own header and
+  in TEST.md, but P4 and `STOP_LIMIT` are about the curtain and S13 has none;
+  what it challenges is P6, plus P2 for the robot left waiting. Relabelled
+  (E1; P1, P2, P6), and its header no longer reads as if it adds T15 and T17,
+  which S3 and S9 already take.
+- **A review that stopped at our own documents.** The assistant validated
+  against SPEC.md and TEST.md only, until asked for the statement itself.
+  Checked since: problem 10's three starting properties are our P1, P2 and P4,
+  and P3, P5 and P6 are the refinements the statement asks for, each with a
+  named time.
+
+### Specification completed (after the oracle's questions)
+
+The code did not change for any of these; they write down what the tests
+already assume, so a reader of the specification alone would build the same
+thing.
+
+- **SPEC.md, Table 5, and TEST.md, section 3.2:** entering the zone starts the
+  job and schedules its single `Done`; a further `Dispatch` while that job runs
+  is passed on as `Job` and neither starts nor restarts one. Previously
+  undetermined, and the two readings differ in S12: the other one puts a second
+  `In(A, Done)` after A is `Idle` again. Covered now by a hardware test.
+- **SPEC.md, section 3.1:** a message is logged when it arrives or is sent,
+  whatever the state machine does with it; one with no transition is logged as
+  received with nothing after it. Two of S12's and S14's lines depend on this,
+  and it was only implied by D6 and D8.
+- **SPEC.md, section 2.2:** P2 and P3 hold only while the cell has not latched
+  `Emergency`, for the request waiting at the time and for every later one. With
+  T18 an emergency can precede a request (S14), so "unless an emergency comes
+  first" needed to mean before the grant, not before the request.
+
+### Still to verify
+
+- [ ] **S3, S11 and S13 keep two events 500 ms apart in cell time**, which is
+      the floor TEST.md, section 3.4, allows, and `SLACK` tolerates lateness,
+      not a change of order. Ten repeats of each pass today; if one ever flakes,
+      widen the gap rather than the slack.
+- [ ] **TEST.md, section 3.2, times the end of a run from the last dispatch**,
+      so a scenario whose only input is a curtain break has no defined length.
+      The driver already handles it; the prose does not.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
