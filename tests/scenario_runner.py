@@ -65,7 +65,7 @@ def _wait_until(ctx: RunContext, cell_ms: int, speed: int) -> None:
 
 
 def run(scenario: Scenario, speed: int) -> list[Entry]:
-    """Start the cell with its times divided by ``speed``, play the operator's
+    """Start the cell with a ``RunContext(speed)`` clock, play the operator's
     dispatches and curtain break at their times, wait for the run to end, stop
     the cell, and return the whole log (in the cell's time).
 
