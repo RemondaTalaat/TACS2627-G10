@@ -438,6 +438,62 @@ thing.
 
 ---
 
+## 2026-12-05: verification hardening (parser tests and the unit-test list)
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+- **Goal:** close the unit-test gaps the scenario suite cannot cover: direct
+  tests of the fake hardware, an exhaustive sneak-path grid for M2, and tests
+  for the scenario-file parser; then document the unit suite in TEST.md.
+- **Context:** SPEC.md (Table 5, Figure 5, D6, D7), TEST.md sections 3.1-3.3,
+  and the existing exhaustive M1 test, which M2 did not have.
+- **Asked:** add `tests/test_robot_hardware.py`, an exhaustive M2 grid in
+  `tests/test_coordinator.py`, and parser tests; test-only, with no change to
+  `src/`, `scenarios/` or any expected log.
+- **Accepted:** the parser tests and the TEST.md unit-test list. I dropped my
+  hardware tests and M2 grid: Remonda's `fix_missing_tests` branch already
+  added both, and hers match SPEC.md, including T18 (a curtain break while the
+  zone is free) and the guards of T10-T14 and T17, so keeping mine would have
+  duplicated them.
+- **Checked:** the full suite, `ruff` and `mypy` pass on the combined branch.
+- **No source code changed:** this task is test and documentation only.
+
+---
+
+## 2026-12-05, later: reviewing the parser work against TEST.md
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+- **Goal:** review the accepted parser work before opening a PR: check every
+  assertion against TEST.md section 3.3, and check each file named in the new
+  unit-test list against what it actually tests.
+- **Context:** `tests/test_scenario_parser.py`, the new TEST.md subsection, and
+  the parser in `tests/scenario_runner.py`; the rule that assertions come from
+  the specification, not from the implementation.
+- **Asked:** compare the parser tests and the unit-test list with TEST.md and
+  the test files, and correct anything the specification does not support.
+- **Corrected:** two mistakes, below; both fixed in the separate commit
+  `correct parser test and unit-test doc claims`.
+- **Checked:** `pytest` (99 passed), `ruff` and `mypy` after the corrections.
+- **No source code changed:** this task is test and documentation only.
+
+### What I rejected or corrected
+
+1. **A parser test that pinned an ordering the specification does not
+   require.** The agent asserted that `parse_scenario` returns dispatches
+   sorted by time, but TEST.md section 3.3 gives the lines no order, and
+   `run()` sorts the script again. Removing the parser's redundant `sort`
+   would fail the test without changing any documented behaviour, so I changed
+   it to check the parsed entries independently of line order.
+2. **A unit-test list that claimed more than the tests check.** The TEST.md
+   bullet said `test_infra.py` covers the `RunContext` clock/log/speed rules
+   under D8. It does not test the clock's scaling, and the speed rule is D9;
+   D8 is the log order. I rewrote the bullet to name exactly what the file
+   verifies: rendering, log order (D8), the speed rule (D9) and the bounded
+   inboxes (D1).
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -459,9 +515,24 @@ Section 7 asks each of us for at least two, in our own words.
 
 - **Tiago Oliveira:**
   1. **Dropping `StopTimer` in transition `T4` (`SPEC.md`).** While updating `M1` for `P6`, the agent proposed removing the explicit `StopTimer` action from `T4` (`Done / Move(Out), StartTimer(MOVE_TIMEOUT)`), arguing `D5` already replaces any running timer. I rejected this because keeping `StopTimer` explicit matches `T7` and makes the cancellation of the dwell timer directly observable in the event log for `tracecheck`.
+  
   2. **Leaving `T16` (`Leaving` timeout) without an end-to-end scenario (`TEST.md`).** The agent initially proposed covering `T16` (drive fails to confirm `Move(Out)`) only via unit tests, restricting the scenario table to `S3` (`Entering` timeout). I corrected this to add scenario `S9` (`stuck = a out`), ensuring 100% end-to-end transition coverage (`T1`–`T17`) across threaded runs as required by `TEST.md` Criterion 1.
 
 - **Tiago Simões:**
   1. **An expected log that depended on behavior which the specification didn't mention.** Checking the agent's expected log for S10 against SPEC.md, it is seen that it depends on the assumption that A's pending `Done` will never come after A moves out due to its dwell time. But while the fake hardware cancels the `Done` when `Move(Out)` is called, TEST.md 3.2 and SPEC.md Table 5 mention only that `Stop` cancels it. This is true for S4 as well. A hardware constructed based on the specification alone would produce `In(A, Done)` in its log after A is released and fail the scenarios, so the specification is complete, the expected logs haven't been modified.
 
   2. **A contradiction between SPEC.md Table 5 and the code about the starting of `Cell`.** The table, prepared in collaboration with the agent, states `start(timing, hardware config, context)`, while the code accepts timing and hardware config in the constructor and `start()` doesn't take any parameters. It came to light during my implementation of `Cell` and I have fixed the table according to the code, as every test constructs the cell in the same way anyway. Same is mentioned by TEST.md test architecture diagram and CLAUDE.md architecture rule,and I corrected them too.
+
+- **Leandro:**
+  1. **A parser test that pinned an unspecified ordering.** The agent asserted
+     that `parse_scenario` sorts dispatches by time, but TEST.md section 3.3
+     gives the dispatch lines no order, and `run()` sorts the script again.
+     The assertion would fail if the redundant `sort` were removed although no
+     documented behaviour changed, so I changed it to check the parsed entries
+     independently of line order.
+  2. **A unit-test list that overstated what the tests check.** The TEST.md
+     bullet said `test_infra.py` covers the `RunContext` clock/log/speed rules
+     under D8. It does not test the clock's scaling, and the speed rule is D9;
+     D8 is the log order. I rewrote the bullet to name exactly what the file
+     verifies: rendering, log order (D8), the speed rule (D9) and the bounded
+     inboxes (D1).
