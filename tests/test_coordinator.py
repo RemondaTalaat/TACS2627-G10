@@ -3,7 +3,7 @@ guard and the latched Emergency, and a threaded test of the run loop over the
 FIFO hand-over, the emergency stop, and the move-timeout alarm (SPEC.md,
 Figure 5; TEST.md criterion 3).
 
-    # Verifies: M2 (T10-T14, T17), P6, the FIFO queue, D7 (latched), the logging rule
+    # Verifies: M2 (T10-T14, T17, T18), P6, the FIFO queue, D7 (latched), the logging rule
 """
 
 from __future__ import annotations
