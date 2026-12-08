@@ -143,19 +143,22 @@ sensor instead of at the move command.
 
 ### Still open
 
-- [ ] **P2 and P3 are never challenged.** The largest wait any scenario produces
+- [x] **P2 and P3 are never challenged.** The largest wait any scenario produces
       is 500 ms against a 9 s bound. Needs the worst-case scenario, a robot
       queued behind one that overruns `MAX_DWELL`, and a longer run in the test
-      driver.
+      driver. Closed on 2 Dec: S10 queues B behind A's whole overrun, a wait of
+      about 7.5 s.
 - [ ] **`SLACK` = `STOP_LIMIT` = 1000 ms**, so P4's bound accepts a stop twice
       as late as specified.
-- [ ] **P4 covers the curtain only while a robot holds the zone**, so its hazard
+- [x] **P4 covers the curtain only while a robot holds the zone**, so its hazard
       is reachable while the zone is free: a person in the beam, an empty zone,
       then a dispatch. Either refine P4 and M2, or record it in section 2.4 as
-      an exclusion with its hazard.
-- [ ] **No scenario stops robot B**, so a coordinator that always sent `Stop(A)`
-      would pass.
-- [ ] **TEST.md does not describe the unit tests**, which hold 41 of the 48.
+      an exclusion with its hazard. Closed on 3 Dec: T18 latches `Emergency`
+      when the zone is free, and S14 checks it.
+- [x] **No scenario stops robot B**, so a coordinator that always sent `Stop(A)`
+      would pass. Closed on 2 Dec: S11 stops B while A is queued.
+- [x] **TEST.md does not describe the unit tests**, which hold 41 of the 48.
+      Closed: section 3.1 now lists every unit-test file.
 
 ---
 
