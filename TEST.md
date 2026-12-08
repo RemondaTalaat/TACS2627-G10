@@ -130,7 +130,7 @@ sequenceDiagram
 | The test | `tests/test_scenarios.py`: `test_every_scenario_file` | runs every scenario file through the test driver; checks P1 over the whole log (`both_in_zone`), since an expected log with gaps cannot; writes the actual log to `tests/actuals/`, and runs `tracecheck` on it; reports which alternative each run of S5 matched |
 | The test driver | `tests/scenario_runner.py` | reads a scenario file into a `Scenario` (dispatches, curtain, times); `run(scenario, speed)` starts the cell with its times divided by `speed`, plays the operator on the calling thread, stops the cell, and returns the log in the cell's time |
 | The checker | `tracecheck/tracecheck.py` | compares an actual log with its expected log, in order and within the time bounds, and says where they differ (Python 3.8+, standard library only) |
-| Run every test | `pytest` (and `ruff check .`, `mypy src tests`) | one command runs every scenario; the linters report no warnings |
+| Run every check | `scripts/check.py` | the one command, also run by CI: `pytest` (every unit test and scenario), `ruff check .` and `mypy src tests`, each run even when another fails; exits non-zero if any failed |
 
 The system is in `src/cell/`; the test and the test driver in `tests/`. They
 use the system only through `Cell.start`, `stop` and the messages; the system
@@ -141,7 +141,7 @@ never uses them (SPEC.md, section 3.4). The checker can also be run by hand:
 
 Unit tests complement the scenarios:
 
-- `tests/test_robot_controller.py`: M1, transition by transition and exhaustive sneak paths; the normal, dwell, stop and move-timeout run loops.
+- `tests/test_robot_controller.py`: M1, transition by transition and exhaustive sneak paths; the normal, dwell, stop and move-timeout run loops. T15 and T16 are also checked for robot B, since the log drops the robot inside `Alarm(...)` and the coordinator ignores an `Alarm` from a non-holder: no scenario would catch a controller that always raised `Alarm(A)`.
 - `tests/test_coordinator.py`: M2, transitions and guards with exhaustive sneak paths; the FIFO hand-over and emergency latch.
 - `tests/test_robot_hardware.py`: the fake hardware (D3): `Dispatch` passed on as `Job`, travel/work sensor events, `Move(Out)` cancelling `Done`, `Stop`, and stuck drives.
 - `tests/test_scenario_parser.py`: the scenario-file format of section 3.3, including defaults, and the parser's error on a malformed line.
