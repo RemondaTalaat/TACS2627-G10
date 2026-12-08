@@ -483,6 +483,39 @@ thing.
 
 ---
 
+## 2026-12-08: robot B's Alarm, and one command for every check
+
+**Member:** Tiago Simões. **Tool / model:** Claude Opus 5.5.
+
+- **Goal:** close two gaps raised in a review: the `Alarm` raised by robot B
+  was never checked, and the README named no single command that runs every
+  check.
+- **Context:** `main` after PR #6 (99 tests passing), SPEC.md (M1, T15, T16,
+  T17), TEST.md, CLAUDE.md, the CI workflow.
+- **Asked:** add T15/T16 tests with robot B asserting `Alarm(B)`; add one
+  command for every check, used by CI too.
+- **Serves:** T15, T16, P6; Assignment, section 6 (one command).
+
+### What I accepted, and how I checked it
+
+- **The gap was real.** With the controller broken on purpose to always raise
+  `Alarm(A)`, all 99 existing tests still passed: the log drops the robot
+  inside `Alarm(...)`, and the coordinator ignores an `Alarm` from a robot that
+  is not the holder, so S13 cannot see it.
+- **T15/T16 for each robot** in `tests/test_robot_controller.py`: the decision
+  function for A and B, and robot B's run loop, checking that the `Alarm`
+  reaching the coordinator names B. Against the same broken controller, the 3
+  B-side tests fail. The controller was then restored.
+- **`scripts/check.py`**, the one command: runs `pytest`, `ruff check .` and
+  `mypy src tests`, each even when another fails, and exits non-zero if any
+  failed. Checked both ways: everything passing, and a failing check in the
+  middle (the next one still ran, exit 1). CI now runs the same command;
+  README.md and TEST.md name it.
+- **The checks.** `python scripts/check.py`: 104 passed, `ruff` and `mypy`
+  clean.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
