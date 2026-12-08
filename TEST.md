@@ -169,9 +169,11 @@ makes a drive stuck on entry or exit (`stuck = a in` for S3, `stuck = a out`
 for S9).
 
 A run ends when no operator action is still planned and `ZONE_LIMIT` + 2 s has
-passed since the last dispatch: long enough for that job to be served or for
-the robot to be stopped, and always finite, even when a robot never finishes
-(S2, S4). The test driver then stops every thread and returns the whole log.
+passed since the last dispatch, or since the start of the run when there is no
+dispatch (a scenario whose only input is a curtain break, S14): long enough for
+that job to be served or for the robot to be stopped, and always finite, even
+when a robot never finishes (S2, S4). The test driver then stops every thread
+and returns the whole log.
 
 **Limitation: a dispatched job while the robot is busy is lost.** A `Job` with
 no transition is ignored (SPEC.md, D6), so S6 dispatches A's second job only

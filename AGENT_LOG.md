@@ -424,9 +424,10 @@ thing.
       the floor TEST.md, section 3.4, allows, and `SLACK` tolerates lateness,
       not a change of order. Ten repeats of each pass today; if one ever flakes,
       widen the gap rather than the slack.
-- [ ] **TEST.md, section 3.2, times the end of a run from the last dispatch**,
+- [x] **TEST.md, section 3.2, times the end of a run from the last dispatch**,
       so a scenario whose only input is a curtain break has no defined length.
-      The driver already handles it; the prose does not.
+      The driver already handles it; the prose does not. Closed: the prose now
+      counts from the start of the run when there is no dispatch.
 
 ---
 
