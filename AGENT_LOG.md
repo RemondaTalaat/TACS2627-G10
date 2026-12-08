@@ -443,12 +443,11 @@ thing.
 - **Asked:** add `tests/test_robot_hardware.py`, an exhaustive M2 grid in
   `tests/test_coordinator.py`, and parser tests; test-only, with no change to
   `src/`, `scenarios/` or any expected log.
-- **Accepted:** the parser tests and the TEST.md unit-test list. I dropped my
-  hardware tests and M2 grid: Remonda's `fix_missing_tests` branch already
-  added both, and hers match SPEC.md, including T18 (a curtain break while the
-  zone is free) and the guards of T10-T14 and T17, so keeping mine would have
-  duplicated them.
-- **Checked:** the full suite, `ruff` and `mypy` pass on the combined branch.
+- **Accepted:** the parser tests and the TEST.md unit-test list. The hardware
+  tests and the exhaustive M2 grid match SPEC.md, including T18 (a curtain
+  break while the zone is free) and the guards of T10-T14 and T17, so the
+  parser work added to them rather than duplicating them.
+- **Checked:** the full suite, `ruff` and `mypy` pass.
 - **No source code changed:** this task is test and documentation only.
 
 ---
@@ -484,6 +483,27 @@ thing.
    D8 is the log order. I rewrote the bullet to name exactly what the file
    verifies: rendering, log order (D8), the speed rule (D9) and the bounded
    inboxes (D1).
+
+---
+
+## 2026-12-08: the S15 scenario, and checking the docs against the code
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+- **Goal:** add the S15 B move-out timeout scenario, and have the assistant
+  check the documents and test comments for inconsistencies with the code and
+  the suite.
+- **Context:** `src/cell/`, `tests/`, `scenarios/`, and the documents that
+  describe them (`README.md`, `TEST.md`, `SPEC.md`, `AGENT_LOG.md`).
+- **Asked:** run the new S15 scenario through the suite, keep the test counts
+  and coverage prose in step with it, and report every stale claim: the README
+  layout, TEST.md's unit-test list and run-end rule, SPEC.md's Table 5, the
+  coordinator test docstring and S4's header.
+- **Accepted:** S15 and the inconsistency report. The documentation and
+  expected logs were corrected by hand, from that report; the assistant did not
+  edit them.
+- **Checked:** `pytest` (100 passed), `ruff check .` and `mypy src tests`.
+- **No source code changed:** test and scenario files, and the documents, only.
 
 ---
 
