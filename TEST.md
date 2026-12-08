@@ -147,7 +147,9 @@ Unit tests complement the scenarios:
 - `tests/test_robot_controller.py`: M1, transition by transition and exhaustive sneak paths; the normal, dwell, stop and move-timeout run loops.
 - `tests/test_coordinator.py`: M2, transitions and guards with exhaustive sneak paths; the FIFO hand-over and emergency latch.
 - `tests/test_robot_hardware.py`: the fake hardware (D3): `Dispatch` passed on as `Job`, travel/work sensor events, `Move(Out)` cancelling `Done`, `Stop`, and stuck drives.
+- `tests/test_cell.py`: the assembler (D1, D3, D11): the five threads start and end on `stop`, the curtain reaches the coordinator, and a dispatch reaches the controller through the robot's hardware.
 - `tests/test_scenario_parser.py`: the scenario-file format of section 3.3, including defaults, and the parser's error on a malformed line.
+- `tests/test_scenario_runner.py`: the run length of section 3.2: a scenario whose only input is a curtain break still runs for `ZONE_LIMIT` + 2 s from the start, and never ends before the curtain.
 - `tests/test_infra.py`: log rendering (Table 4), the log's time order (D8), the speed rule (D9) and the bounded inboxes (D1).
 
 ### 3.2 The fake environment
