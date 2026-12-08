@@ -18,7 +18,7 @@ by timed scenario tests, following the teaching team's airlock worked example.
 
 ```
 src/cell/        the controller and fake hardware (one file per component)
-tests/           the test driver and the one test that runs every scenario
+tests/           the unit tests, the test driver, and the one test that runs every scenario
 scenarios/       scenario files (*.txt) and expected logs (*.expected.txt)
 tracecheck/      the provided log checker (Python stdlib only)
 .github/         the one command, run in CI on every push and pull request
