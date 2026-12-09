@@ -1,0 +1,10 @@
+# S15 (E1; P1, P2, P6): robot B enters and finishes its job, then starts
+# moving out, but its clear sensor never reports (stuck = b out). On
+# MOVE_TIMEOUT (2000 ms), B stops the drive, raises Alarm to the coordinator,
+# and latches Stopped; A, queued, is never granted the zone. S9's exit failure
+# for robot B, with A queued so the log also shows A is never granted.
+travel = 1000
+work = 500
+dispatch b at 0
+dispatch a at 500
+stuck = b out

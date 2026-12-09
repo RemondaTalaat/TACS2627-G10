@@ -1,0 +1,20 @@
+# Expected log of S15 (E1; P1, P2, P6). Written from SPEC.md M1 and M2, with
+# A and B swapped from S9; never from the program's output. Nothing follows
+# the alarm: B never clears or releases the zone, and A, queued, is never
+# granted it.
+t0: In(B, Job)
+Out(B, Request)
+LockOut(Granted(B))         within 9000 of t0     # P2: GRANT_LIMIT
+Out(B, Move(In))
+Out(B, StartTimer(2000))
+In(A, Job)
+Out(A, Request)
+In(B, InZone)
+Out(B, StartTimer(5000))
+In(B, Done)
+Out(B, StopTimer)
+Out(B, Move(Out))
+t1: Out(B, StartTimer(2000))
+In(B, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
+Out(B, Stop)
+Out(B, Alarm)
