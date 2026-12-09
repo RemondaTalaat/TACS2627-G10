@@ -46,7 +46,7 @@ The roles (oracles for the properties, scenarios and expected logs; the controll
 
 ## Personal reflections
 
-- **<member 1>:**
-- **<member 2>:**
-- **<member 3>:**
-- **<member 4>:**
+- **Remonda:**
+- **Tiago Oliveira:**
+- **Tiago Simões:**
+- **Leandro:** I mainly worked on the parser tests and the verification passes. I had completed some work that I did not communicate, and a teammate redid it, which wasted effort. The main lesson was to run the check myself instead of trusting an agent summary, and to communicate early what has already been done.
