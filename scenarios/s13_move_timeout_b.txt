@@ -7,8 +7,9 @@
 # T15 path on the real threads, with A queued behind it and never granted;
 # it cannot show the coordinator latching Emergency, because A stays queued
 # and nothing more is logged whether or not the Alarm was acted on. The
-# alarm's holder guard (T17, M2) is checked for both robots by the unit
-# tests in tests/test_coordinator.py (TEST.md, section 1, Limitations).
+# alarm's holder guard (T17, M2) is checked by S16, which breaks the curtain
+# after the alarm, and for both robots by the unit tests in
+# tests/test_coordinator.py (TEST.md, section 1, Limitations).
 travel = 1000
 work = 500
 dispatch b at 0

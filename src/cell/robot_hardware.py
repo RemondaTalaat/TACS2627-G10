@@ -35,11 +35,14 @@ from .messages import (
 )
 from .run_context import RunContext
 
+TRAVEL = 1000  # TEST.md, Table 7: a move takes this long unless a scenario says otherwise
+WORK_TIME = 500  # TEST.md, Table 7: a job in the zone takes this long, likewise
+
 
 @dataclass(frozen=True)
 class Config:
-    travel_ms: int = 1000
-    work_ms: int = 500
+    travel_ms: int = TRAVEL
+    work_ms: int = WORK_TIME
     stuck: Motion | None = None  # S3 / S9: withhold confirmation for this direction (P6)
 
 

@@ -7,6 +7,8 @@ clock/log/speed rules.
 
 from __future__ import annotations
 
+import queue
+
 import pytest
 
 from cell.messages import (
@@ -17,6 +19,7 @@ from cell.messages import (
     Granted,
     InZone,
     Job,
+    Message,
     Motion,
     Move,
     Release,
@@ -104,3 +107,32 @@ def test_every_inbox_is_bounded() -> None:
     ctx = RunContext(speed=1)
     assert QUEUE > 0
     assert ctx.new_inbox().maxsize == QUEUE
+
+
+def test_a_full_inbox_is_recorded_and_stops_the_run() -> None:
+    """``send`` never lets ``queue.Full`` out: it would end the sending
+    component's thread, taking that component out of the system with nothing in
+    the log to say so. The failure is recorded with its time and the run is
+    stopped instead (D1: bounded queues make back pressure visible).
+
+        # Verifies: D1 (bounded inboxes), the failure reporting of RunContext
+    """
+    ctx = RunContext(speed=500)  # so the blocked put gives up in a few ms
+    full: queue.Queue[Message] = queue.Queue(maxsize=1)
+    ctx.send(full, Job())  # fits
+    assert ctx.failures() == [] and not ctx.stopped()
+    ctx.send(full, Job())  # does not fit, and nobody is reading
+    assert len(ctx.failures()) == 1
+    assert "inbox full" in ctx.failures()[0]
+    assert ctx.stopped()  # the run ends rather than carrying on a component short
+
+
+def test_fail_records_its_time_and_stops() -> None:
+    ctx = RunContext(speed=1)
+    assert not ctx.stopped()
+    ctx.fail("something in the plumbing")
+    (recorded,) = ctx.failures()
+    assert recorded.endswith("something in the plumbing") and "ms:" in recorded
+    assert ctx.stopped()
+    # the event log is for messages only (D8): a failure is not a message
+    assert ctx.log() == []

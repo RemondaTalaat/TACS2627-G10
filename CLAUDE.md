@@ -1,8 +1,11 @@
 # Project rules for AI agents
 
 The agent context file for this project (TACS 2026/27, assignment II, problem
-10, group G10): a two-robot work-zone controller in Python 3.12. The same file
-serves Claude Code, GitHub Copilot and Cursor.
+10, group G10): a two-robot work-zone controller in Python 3.12. This is the one
+place the rules live. `AGENTS.md` and `.github/copilot-instructions.md` point
+here rather than repeating them, so Claude Code, OpenCode, Antigravity, Cursor
+and GitHub Copilot are all given this file and there is no second copy to
+drift.
 
 Read [SPEC.md](SPEC.md) first, then [TEST.md](TEST.md). They are the reference:
 **if the code and the specification disagree, stop and say so, and do not change

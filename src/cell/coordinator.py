@@ -2,7 +2,7 @@
 (D2), plus the light curtain and the emergency stop (D10). The state machine M2
 (SPEC.md, section 3.3). ``on_input`` only decides (D4); ``run`` is the thread.
 
-    # Implements: P1, P2, P3, P4, P6, T10-T14, T17, T18
+    # Implements: P1, P2, P3, P4, P6, D2, D7, D10, T10-T14, T17, T18
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def on_input(state: State, msg: Message) -> tuple[State, list[Message]]:
             if state.queue:  # T13
                 nxt, *rest = state.queue
                 return State(Kind.HELD, nxt, tuple(rest)), [Granted(nxt)]
-            return State(Kind.FREE), []  # T12
+            return State.FREE, []  # T12
         case Kind.HELD, CurtainBroken():  # T14
             return (
                 State(Kind.EMERGENCY, holder=state.holder, queue=state.queue),
@@ -92,7 +92,7 @@ class Coordinator:
         self.ctx = ctx
         self.inbox = inbox
         self.to_controller = to_controller
-        self.state = State(Kind.FREE)
+        self.state = State.FREE
 
     def run(self) -> None:
         """Receive, decide, act, until the stop flag is set. No timer, so it
@@ -110,5 +110,9 @@ class Coordinator:
                 # every action is a Granted(robot) or Stop(robot): log it as
                 # LockOut and route it to that robot's controller.
                 self.ctx.lock_out(action)
-                assert isinstance(action, Granted | Stop) and action.robot is not None
-                self.ctx.send(self.to_controller[action.robot], action)
+                target = action.robot if isinstance(action, Granted | Stop) else None
+                if target is None:
+                    # an `assert` would vanish under `python -O`, and this is the
+                    # routing invariant of M2: every output names a robot.
+                    raise TypeError(f"not a Granted or Stop(robot): {action!r}")
+                self.ctx.send(self.to_controller[target], action)

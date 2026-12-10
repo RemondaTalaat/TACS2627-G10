@@ -2,28 +2,31 @@
 whole log, and has tracecheck compare the actual log with the expected log
 (TEST.md, section 3.1). Run with ``pytest``.
 
-    # Verifies: P1, P2, P3, P4, P5 (and the protocol, via the expected logs)
+    # Verifies: J1-J4, A1, E1, P1, P2, P3, P4, P5, P6 (and the protocol,
+    #           via the expected logs)
 """
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
-from cell.messages import Entry
-from scenario_runner import parse_scenario, run
+from cell.messages import Clear, Entry, Motion, Move, Robot
+from cell.run_context import RunContext
+from scenario_runner import SLACK_MS, SPEED, parse_scenario, run
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENARIOS = ROOT / "scenarios"
 ACTUALS = ROOT / "tests" / "actuals"
 TRACECHECK = ROOT / "tracecheck" / "tracecheck.py"
-SPEED = 5
-SLACK_MS = 1000
-
+RACE_RUNS = 10  # criterion 4: a scenario with alternatives runs at least this often
+ALTERNATIVE = re.compile(r"\(alternative (\d+) of \d+\)")
 # The scenario files only: an expected log is named `*.expected.txt`, so a bare
 # `*.txt` glob picks it up too, and parsing one as a scenario can only fail.
 SCENARIO_FILES = sorted(p for p in SCENARIOS.glob("*.txt") if not p.name.endswith(".expected.txt"))
@@ -147,22 +150,72 @@ def test_both_in_zone(log: list[Entry], violates: bool) -> None:
     assert both_in_zone(log) is violates
 
 
+def test_the_p1_oracle_matches_the_log_format() -> None:
+    """``both_in_zone`` recognises the zone by two literal log lines. If the
+    renderer of SPEC.md, Table 4, ever changed, the oracle would match nothing
+    and still return False, so P1 would be checked by nothing at all and every
+    scenario would keep passing. The two are tied together here: the literals
+    come from the renderer, and the oracle must react to exactly them.
+
+        # Verifies: the P1 oracle of criterion 2, against Table 4's rendering
+    """
+    ctx = RunContext(speed=1)
+    ctx.out(Robot.A, Move(Motion.IN))  # a robot is told to enter: the window opens
+    ctx.inp(Robot.A, Clear())  # its clear sensor reports: the window closes
+    entered, left = (e.text for e in ctx.log())
+    assert (entered, left) == ("Out(A, Move(In))", "In(A, Clear)")
+    assert both_in_zone([Entry(0, entered), Entry(1, "Out(B, Move(In))")])
+    assert not both_in_zone(
+        [Entry(0, entered), Entry(1, left), Entry(2, "Out(B, Move(In))")]
+    )
+
+
 def write_actual(path: Path, log: list[Entry]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{e.text}  # {e.time_ms} ms\n" for e in log), encoding="utf-8")
 
 
+def has_alternatives(expected: Path) -> bool:
+    """True if the expected log offers alternatives (a line ``or``), so that
+    concurrency decides which one a run matches (criterion 4)."""
+    text = expected.read_text(encoding="utf-8")
+    return any(line.split("#", 1)[0].strip() == "or" for line in text.splitlines())
+
+
+def report_alternatives(stem: str, matched: list[int]) -> None:
+    """Criterion 4 asks how often each outcome happened. Print the tally, which
+    ``pytest -s`` shows, and write it next to the run's traces, which is where
+    it can be read after an ordinary run."""
+    tally = Counter(matched)
+    text = f"{stem}: {len(matched)} runs\n" + "".join(
+        f"  alternative {n}: {tally[n]} run(s)\n" for n in sorted(tally)
+    )
+    print("\n" + text, end="")
+    (ACTUALS / f"{stem}.alternatives.txt").write_text(text, encoding="utf-8")
+
+
 @pytest.mark.parametrize("scenario_file", SCENARIO_FILES, ids=lambda p: p.stem)
 def test_every_scenario_file(scenario_file: Path) -> None:
-    repeat = int(os.environ.get("REPEAT", "10" if scenario_file.stem == "s5_race" else "1"))
     expected = scenario_file.with_suffix(".expected.txt")
-    for _ in range(repeat):
+    # Criterion 4: a scenario whose expected log has alternatives runs at least
+    # RACE_RUNS times, whatever REPEAT says, so `REPEAT=1 pytest` cannot quietly
+    # reduce the only concurrency test to a single run.
+    repeat = int(os.environ.get("REPEAT", "1"))
+    if has_alternatives(expected):
+        repeat = max(repeat, RACE_RUNS)
+    matched: list[int] = []
+    for run_number in range(1, repeat + 1):
         scenario = parse_scenario(scenario_file.read_text(encoding="utf-8"))
         log = run(scenario, SPEED)
         # Write the trace before judging it: a P1 failure is the one that most
-        # needs its log, so it must not be lost to the assertion below.
+        # needs its log, so it must not be lost to the assertion below. When a
+        # scenario is run more than once, each run also keeps its own copy, so a
+        # flake on run 3 is still readable; `<name>.actual.txt` is the last run,
+        # which is what `tracecheck --dir` compares by hand.
         actual = ACTUALS / f"{scenario_file.stem}.actual.txt"
         write_actual(actual, log)
+        if repeat > 1:
+            write_actual(ACTUALS / f"{scenario_file.stem}.run{run_number}.actual.txt", log)
         assert not both_in_zone(log), f"P1 violated: both robots in the zone, see {actual}"
         result = subprocess.run(
             [sys.executable, str(TRACECHECK), str(expected), str(actual), "--slack", str(SLACK_MS)],
@@ -171,3 +224,7 @@ def test_every_scenario_file(scenario_file: Path) -> None:
             check=False,
         )
         assert result.returncode == 0, result.stdout + result.stderr
+        found = ALTERNATIVE.search(result.stdout)
+        matched.append(int(found.group(1)) if found else 1)
+    if repeat > 1:
+        report_alternatives(scenario_file.stem, matched)

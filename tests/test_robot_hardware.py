@@ -40,8 +40,8 @@ from cell.robot_hardware import Config, RobotHardware
 from cell.run_context import RunContext
 
 A = Robot.A
-TRAVEL = 300  # ms for a move, in or out
-WORK = 600  # ms for the job in the zone; long enough to cancel it mid-way
+FAKE_TRAVEL = 300  # ms for a move, in or out (not Table 7's TRAVEL: short, for a fast test)
+FAKE_WORK = 600  # ms for the job in the zone; long enough to cancel it mid-way
 LATE = 300  # how late an event may be reported
 
 
@@ -86,7 +86,7 @@ def _reported(got: list[tuple[int, Message]]) -> list[Message]:
 def test_dispatch_is_passed_on_at_once_as_a_job() -> None:
     """A ``Dispatch`` from the operator reaches the controller as ``Job``, with
     no delay: the hardware is the field bus, it does not queue jobs (D3)."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK)) as (ctx, inbox, out):
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
         ctx.send(inbox, Dispatch())
         got = _collect(ctx, out, 200)
     assert _reported(got) == [Job()]
@@ -96,13 +96,13 @@ def test_dispatch_is_passed_on_at_once_as_a_job() -> None:
 def test_move_in_reports_in_zone_after_travel_then_done_after_work() -> None:
     """``Move(In)`` takes ``travel`` ms and reports ``InZone``; entering starts
     the job, whose ``Done`` comes ``work`` ms later. Neither is early."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK)) as (ctx, inbox, out):
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
         ctx.send(inbox, Move(Motion.IN))
-        got = _collect(ctx, out, TRAVEL + WORK + 2 * LATE)
+        got = _collect(ctx, out, FAKE_TRAVEL + FAKE_WORK + 2 * LATE)
     assert _reported(got) == [InZone(), Done()]
     (in_zone_ms, _), (done_ms, _) = got
-    assert TRAVEL <= in_zone_ms <= TRAVEL + LATE
-    assert in_zone_ms + WORK <= done_ms <= in_zone_ms + WORK + LATE
+    assert FAKE_TRAVEL <= in_zone_ms <= FAKE_TRAVEL + LATE
+    assert in_zone_ms + FAKE_WORK <= done_ms <= in_zone_ms + FAKE_WORK + LATE
 
 
 def test_move_out_reports_clear_and_gives_up_the_pending_done() -> None:
@@ -110,12 +110,12 @@ def test_move_out_reports_clear_and_gives_up_the_pending_done() -> None:
     and S10) cancels the ``Done`` that was due: only ``Clear`` follows,
     ``travel`` ms later. A ``Done`` reported after the robot left the zone
     would make an expected log that ends at ``Release`` wrong."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK)) as (ctx, inbox, out):
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
         ctx.send(inbox, Move(Motion.IN))
-        entering = _collect(ctx, out, TRAVEL + LATE)
+        entering = _collect(ctx, out, FAKE_TRAVEL + LATE)
         assert _reported(entering) == [InZone()]  # the job is now running
         ctx.send(inbox, Move(Motion.OUT))
-        got = _collect(ctx, out, TRAVEL + WORK + 3 * LATE)
+        got = _collect(ctx, out, FAKE_TRAVEL + FAKE_WORK + 3 * LATE)
     assert _reported(got) == [Clear()]
 
 
@@ -123,12 +123,12 @@ def test_stop_halts_the_drive_and_cancels_everything() -> None:
     """``Stop`` (the emergency of E1) halts the drive: the job's ``Done`` never
     comes, and the drive answers no further command -- which is why the
     expected logs of S2, S7, S8 and S11 end at the stop."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK)) as (ctx, inbox, out):
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
         ctx.send(inbox, Move(Motion.IN))
-        assert _reported(_collect(ctx, out, TRAVEL + LATE)) == [InZone()]
+        assert _reported(_collect(ctx, out, FAKE_TRAVEL + LATE)) == [InZone()]
         ctx.send(inbox, Stop())
         ctx.send(inbox, Move(Motion.OUT))  # a halted drive does not move again
-        got = _collect(ctx, out, 2 * TRAVEL + WORK + 3 * LATE)
+        got = _collect(ctx, out, 2 * FAKE_TRAVEL + FAKE_WORK + 3 * LATE)
     assert _reported(got) == []
 
 
@@ -138,16 +138,16 @@ def test_a_dispatch_while_a_job_runs_is_passed_on_without_restarting_it() -> Non
     work timer: the job's single `Done` still falls `WORK_TIME` after the robot
     entered the zone (SPEC.md, Table 5; TEST.md, section 3.2). If it restarted,
     S12's `In(A, Done)` would slide past the end of its expected log."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK)) as (ctx, inbox, out):
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
         ctx.send(inbox, Move(Motion.IN))
-        entering = _collect(ctx, out, TRAVEL + WORK - 100)  # late in the job
+        entering = _collect(ctx, out, FAKE_TRAVEL + FAKE_WORK - 100)  # late in the job
         assert _reported(entering) == [InZone()]
         in_zone_ms = entering[0][0]
         ctx.send(inbox, Dispatch())
-        got = _collect(ctx, out, 2 * (TRAVEL + WORK) + 2 * LATE)
+        got = _collect(ctx, out, 2 * (FAKE_TRAVEL + FAKE_WORK) + 2 * LATE)
     assert _reported(got) == [Job(), Done()]
     done_ms = got[1][0]
-    assert in_zone_ms + WORK <= done_ms <= in_zone_ms + WORK + LATE
+    assert in_zone_ms + FAKE_WORK <= done_ms <= in_zone_ms + FAKE_WORK + LATE
 
 
 @pytest.mark.parametrize(
@@ -163,12 +163,13 @@ def test_a_stuck_drive_withholds_only_its_own_confirmation(
 ) -> None:
     """``stuck`` withholds the confirmation of that direction only (P6): the
     other direction still reports, so S9 can reach its exit before failing."""
-    with _hardware(Config(travel_ms=TRAVEL, work_ms=WORK, stuck=stuck)) as (ctx, inbox, out):
+    config = Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK, stuck=stuck)
+    with _hardware(config) as (ctx, inbox, out):
         ctx.send(inbox, Move(Motion.IN))
-        got = _collect(ctx, out, TRAVEL + WORK + 2 * LATE)
+        got = _collect(ctx, out, FAKE_TRAVEL + FAKE_WORK + 2 * LATE)
         assert _reported(got) == expected
         ctx.send(inbox, Move(Motion.OUT))
-        after = _collect(ctx, out, 2 * TRAVEL + WORK + 4 * LATE)
+        after = _collect(ctx, out, 2 * FAKE_TRAVEL + FAKE_WORK + 4 * LATE)
     # 'out' is stuck in the second case; in the first the robot never entered,
     # so the exit move is still confirmed by the clear sensor.
     assert _reported(after) == ([Clear()] if stuck is Motion.IN else [])

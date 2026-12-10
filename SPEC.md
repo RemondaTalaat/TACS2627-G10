@@ -142,6 +142,19 @@ Assumptions:
   is treated as "in the zone" for safety.
 - A dispatched robot eventually completes and leaves, within its limits
   (section 2.2); otherwise P2 does not apply to the robot waiting for it.
+- The inboxes are not backed up. The emergency stop travels as an ordinary
+  message, through the coordinator's inbox and then the controller's, and each
+  component has one bounded inbox shared by all of its senders, with no
+  priority between them (D1). So `STOP_LIMIT` assumes a stop is never queued
+  behind a backlog of normal traffic. A real cell would also wire the curtain
+  to a hardware safety relay; this controller is the software half of that
+  interlock, not the whole of it.
+- `STOP_LIMIT`, `GRANT_LIMIT` and `ZONE_LIMIT` are requirements on the
+  controller, not mechanisms inside it: no component measures them, and nothing
+  raises an alarm when one is exceeded. They are checked on the event log, by
+  the tests (TEST.md). Only `MAX_DWELL` and `MOVE_TIMEOUT` are enforced at run
+  time, by the robot's own timer (D5, P5, P6). A watchdog that noticed a missed
+  bound while the cell was running is a later refinement.
 
 Exclusions:
 
@@ -427,11 +440,11 @@ module uses `Messages`, the shared vocabulary. The test driver, which uses
 
 | Module | Responsibility | Exposes |
 |---|---|---|
-| `Cell` (`cell.py`) | starts the system: creates the inbox queues of the five components, starts their threads, and stops them; knows nothing of the operator or the scenario. Queues are bounded and blocking. | `Cell(context, timing, hardware config)`, which creates the queues and the components; `start()`, which starts their threads; the operator inputs (`Dispatch` to a robot's hardware) and the curtain input (`CurtainBroken` to the coordinator); `stop()` |
+| `Cell` (`cell.py`) | starts the system: creates the inbox queues of the five components, starts their threads, and stops them; knows nothing of the operator or the scenario. Queues are bounded and blocking. | `Cell(context, timing, hardware config)`, which creates the queues and the components; `start()`, which starts their threads; the operator inputs (`Dispatch` to a robot's hardware) and the curtain input (`CurtainBroken` to the coordinator); `stop()`, which joins every thread and records one that does not end |
 | `RobotController` (`robot_controller.py`) | one robot's controller: the state machine M1 and its own timer (D5); its state belongs to its thread | the required times `MAX_DWELL`, `MOVE_TIMEOUT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `STOP_LIMIT`; `Timing`, with `Timing.SPEC` (D9); `State`; the decision function `on_input` (D4); `run`, the robot's thread |
 | `Coordinator` (`coordinator.py`) | the token and the FIFO queue of waiting robots (D2); the light curtain and the emergency stop (D10); its state belongs to its thread | `State`; the decision function `on_input`; `run`, its thread |
-| `RobotHardware` (`robot_hardware.py`) | fake drive and sensors of one robot: on `Move(In)`/`Move(Out)` it waits its configured travel time and then reports `InZone`/`Clear` (unless configured as stuck for that direction, S3/S9/S13/S15); entering the zone starts the job, which takes its configured work time and reports one `Done`, unless `Move(Out)` comes first, which gives up the job and cancels that `Done`; it passes a `Dispatch` on as `Job` at once and nothing else, so a further `Dispatch` while a job is running neither starts nor restarts one (entering is what schedules the single `Done`, S12); on `Stop` it halts (D3) | `Config`, with `travel_ms`, `work_ms` and `stuck`; `run`, its thread |
-| `RunContext` (`run_context.py`) | what the threads of one run share: the event log (under a lock, with the time read inside it, so the log is in time order), the clock (its start never changes, advancing cell time `speed` times faster than real time while queue waits convert back to real seconds), and the stop flag (an atomic boolean, read by every thread at least every `POLL_MS`); helpers for queues and threads | `now_ms`, `log`, `request_stop`, `stopped`, `send`, `receive`, `new_inbox`; `POLL_MS`, `QUEUE` |
+| `RobotHardware` (`robot_hardware.py`) | fake drive and sensors of one robot: on `Move(In)`/`Move(Out)` it waits its configured travel time and then reports `InZone`/`Clear` (unless configured as stuck for that direction, S3/S9/S13/S15); entering the zone starts the job, which takes its configured work time and reports one `Done`, unless `Move(Out)` comes first, which gives up the job and cancels that `Done`; it passes a `Dispatch` on as `Job` at once and nothing else, so a further `Dispatch` while a job is running neither starts nor restarts one (entering is what schedules the single `Done`, S12); on `Stop` it halts (D3) | `TRAVEL`, `WORK_TIME`; `Config`, with `travel_ms`, `work_ms` and `stuck`; `run`, its thread |
+| `RunContext` (`run_context.py`) | what the threads of one run share: the event log (under a lock, with the time read inside it, so the log is in time order), the clock (its start never changes, advancing cell time `speed` times faster than real time while queue waits convert back to real seconds), and the stop flag (an atomic boolean, read by every thread at least every `POLL_MS`), and what went wrong in the plumbing, which is not part of the event log; helpers for queues and threads | `now_ms`, `log`, `fail`, `failures`, `request_stop`, `stopped`, `send`, `receive`, `new_inbox`; `POLL_MS`, `QUEUE` |
 | `Messages` (`messages.py`) | the shared vocabulary: every message of section 3.1 and the log entry; immutable data, no behaviour; depends on nothing | `Robot`, `Motion`; the messages (`Dispatch`, `Job`, `InZone`, `Clear`, `Done`, `Move`, `Stop`, `Request`, `Release`, `Alarm`, `Granted`, `CurtainBroken`, `StartTimer`, `StopTimer`, `Timeout`); the log entry `Entry` |
 
 Apart from the queues and the `RunContext`, nothing is shared between threads

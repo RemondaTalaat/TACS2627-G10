@@ -83,8 +83,13 @@ class Cell:
     def stop(self) -> None:
         """Set the stop flag and join every thread. Every join is bounded, so a
         thread that is stuck cannot hang the run; each component checks the flag
-        at least every RunContext.POLL_MS."""
+        at least every RunContext.POLL_MS. A thread still running after its join
+        is recorded as a failure of the run: a join that times out returns
+        exactly as a clean one does, so without this check a component that hung
+        would leave no trace and the run would look normal."""
         self.ctx.request_stop()
         for thread in self._threads:
             thread.join(timeout=JOIN_SECONDS)
+            if thread.is_alive():
+                self.ctx.fail(f"thread {thread.name} did not stop within {JOIN_SECONDS} s")
         self._threads = []

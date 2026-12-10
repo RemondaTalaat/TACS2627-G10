@@ -582,6 +582,54 @@ finding below, which `main` still carried until this branch corrected it.*
 
 ---
 
+## 2026-12-10: closing the review's open findings, and S16
+
+**Member:** Remonda. **Tool / model:** Claude Opus 5.5 (repository attached).
+
+- **Goal:** Merge the three remaining branches and address the outstanding findings in `TEST_REVIEW.md`, ensuring consistency between the code, documentation and assignment requirements.
+- **Context:** The repository, SPEC.md, TEST.md, CLAUDE.md, TEST_REVIEW.md and the assignment statement.
+- **Asked:** I guided the AI through a comprehensive project review and the implementation of the necessary corrections. My focus was on understanding the proposed solutions, identifying potential gaps, questioning assumptions and ensuring that changes were technically justified. All decisions and changes required my review before integration.
+
+### What I decided
+
+- **The order of the work.** Review and merge the outstanding branches first, then address code and documentation findings, and finally the retrospective.
+- **`SLACK` = 200 ms.** I questioned the proposed timing tolerance and requested empirical evidence. The maximum observed deviation was 28 ms, with curtain stops within 2 ms of the break. Based on these results, I selected 200 ms, strengthening P4 verification from 2,000 ms to 1,200 ms.
+- **Thread-death reporting.** I discussed three alternatives with the AI and selected explicit failure reporting and run termination, understanding the implications of extending `RunContext` with `fail` and `failures`.
+- **P4 assumptions.** I approved clarifying SPEC.md 2.4 to distinguish architectural assumptions and timing requirements from guarantees enforced by the implementation.
+- **Introducing S16.** I recognised the need for an additional scenario and required an independent, code-blind derivation of its expected log.
+- **Version control.** I required changes to remain staged until reviewed and decided to preserve merged branches for assessment traceability.
+- **The CI trade-off.** I selected the single-command approach after reviewing its compliance with the assignment and understanding the loss of individual check visibility.
+
+### What I required as evidence before accepting
+
+- **The slack fix.** I asked the AI to demonstrate whether the previous tolerance could conceal timing violations. Delaying the emergency stop by 1,900 cell ms allowed S2 and S11 to pass incorrectly. With `SLACK = 200 ms`, both correctly failed.
+- **Test completeness.** I questioned whether any system behaviour remained untested. The coverage analysis reported 99% statement coverage and 98% branch coverage, with four uncovered paths identified as unreachable by design.
+- **S16's effectiveness.** I required evidence that S16 addressed a genuine testing gap. Removing `T17` from `on_input` caused S16 to fail while S3, S9, S13 and S15 continued to pass.
+- **P2 and P3 limitations.** I questioned how closely the scenarios could approach their timing bounds. With AI-assisted analysis, I understood why 7,500 ms is the maximum achievable wait against a `GRANT_LIMIT` of 9,000 ms, making S10 optimal under the existing testing constraints.
+
+### What I accepted, and how I checked it
+
+- **Full inbox and hung-thread reporting.** I guided the AI towards explicit reporting of `queue.Full` exceptions and threads surviving `Cell.stop()`. I reviewed the reasoning behind the implementation and ensured that recording failures separately from the message log respected D8.
+- **Documentation consistency.** I reviewed the inconsistencies identified with AI assistance, including the `SLACK` justification, missing `T18`, inaccurate scenario descriptions, unsupported claims in CLAUDE.md and timing requirements in SPEC.md. I checked the proposed corrections against the corresponding project files.
+
+The AI carried out the implementation, while my role was to understand the changes, assess their relevance and implications, and identify any remaining gaps before accepting them.
+
+### What I rejected or corrected
+
+- **Insufficiently justified solutions.** I challenged recommendations that lacked supporting evidence and requested further analysis or experiments before accepting them.
+- **Unbalanced attribution of contributions.** I corrected the initial agent log to distinguish between AI-assisted implementation and my contribution through technical guidance, understanding, decision-making and validation.
+- **Unauthorised commits.** When the AI committed changes prematurely, I requested that they be returned to the staging area for review before integration.
+
+### Still open
+
+- [ ] **`RETROSPECTIVE.md`:** Complete the role-rotation table and three individual reflections. These remain the team's responsibility.
+
+- [x] **S16's expected log:** I requested a separate code-blind validation session. Both expected logs matched line for line, supporting the independence of the oracle, although the process cannot conclusively prove that no implementation knowledge influenced the result.
+- [ ] **P4's wording when the holder is already `Stopped`:** The independent review revealed an ambiguity between P4 and M2.
+- [ ] **Move-timeout oracles:** The review exposed a timing-verification gap in `tracecheck`. Adding `within 2000 of t1` to `Out(A, Stop)` in five expected logs was proposed to strengthen P6 verification.
+- [x] **P2 and P3 limitations:** The analysis established why S10 achieves the maximum possible wait under the current scenario construction rules. The residual risk of accepting an implementation approximately 1.4 seconds slower than specified is documented in TEST.md, Section 1.
+
+---
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.

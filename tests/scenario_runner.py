@@ -13,10 +13,18 @@ from dataclasses import dataclass, field
 from cell.cell import Cell
 from cell.messages import Entry, Motion, Robot
 from cell.robot_controller import Timing
-from cell.robot_hardware import Config
+from cell.robot_hardware import TRAVEL, WORK_TIME, Config
 from cell.run_context import RunContext
 
 END_MARGIN_MS = 2000  # the "+ 2 s" of TEST.md, section 3.2, after ZONE_LIMIT
+SPEED = 5  # TEST.md, Table 7: how much faster than real time the scenarios run
+SLACK_MS = 200  # TEST.md, Table 7: how late a bounded line may be beyond its bound
+
+class RunFailed(RuntimeError):
+    """The plumbing failed during a run: an inbox stayed full, or a component's
+    thread did not stop. The scenario's own verdict would be meaningless, so the
+    run is reported as failed rather than compared with an expected log."""
+
 
 _ROBOTS = {"a": Robot.A, "b": Robot.B}
 _MOTIONS = {"in": Motion.IN, "out": Motion.OUT}
@@ -24,8 +32,8 @@ _MOTIONS = {"in": Motion.IN, "out": Motion.OUT}
 
 @dataclass
 class Scenario:
-    travel_ms: int = 1000
-    work_ms: int = 500
+    travel_ms: int = TRAVEL
+    work_ms: int = WORK_TIME
     dispatches: list[tuple[Robot, int]] = field(default_factory=list)
     curtain_ms: int | None = None
     stuck: tuple[Robot, Motion] | None = None
@@ -103,8 +111,12 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
         script.append((scenario.curtain_ms, None))
     script.sort(key=lambda action: action[0])
     last_dispatch = max((at for _, at in scenario.dispatches), default=0)
+    last_action = max((at for at, _ in script), default=0)
+    # The margin applies to the last operator action too, not only the last
+    # dispatch: an action timed at the end of the run would otherwise be played
+    # and the threads stopped in the same instant, with no time to receive it.
     end_ms = max(
-        [last_dispatch + timing.zone_limit + END_MARGIN_MS] + [at for at, _ in script]
+        last_dispatch + timing.zone_limit + END_MARGIN_MS, last_action + END_MARGIN_MS
     )
 
     cell.start()
@@ -120,4 +132,7 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
         # Whatever happened, every thread is stopped and joined, so one
         # scenario never leaves threads running into the next (TEST.md, 3.3).
         cell.stop()
+    if failures := ctx.failures():
+        trace = "".join(f"\n  {e.text}  # {e.time_ms} ms" for e in ctx.log())
+        raise RunFailed("\n  ".join(["the run failed:", *failures]) + "\nthe log:" + trace)
     return ctx.log()

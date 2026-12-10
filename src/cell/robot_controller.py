@@ -46,8 +46,21 @@ class Timing:
     SPEC: ClassVar[Timing]  # the required times of SPEC.md, section 2.2 (D9)
 
 
+# The required times of SPEC.md, section 2.2, as the named constants Table 5
+# says this module exposes. Timing.SPEC is built from them (D9), so a time is
+# written once and the tests can refer to it by its name in the specification.
+MAX_DWELL = 5000  # P5: the longest a robot may stay in the zone
+STOP_LIMIT = 1000  # P4: broken curtain -> stop command
+GRANT_LIMIT = 9000  # P2: Request -> Granted
+ZONE_LIMIT = 11000  # P3: Request -> InZone
+MOVE_TIMEOUT = 2000  # P6: Move -> InZone / Clear
+
 Timing.SPEC = Timing(
-    max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000
+    max_dwell=MAX_DWELL,
+    stop_limit=STOP_LIMIT,
+    grant_limit=GRANT_LIMIT,
+    zone_limit=ZONE_LIMIT,
+    move_timeout=MOVE_TIMEOUT,
 )
 
 
