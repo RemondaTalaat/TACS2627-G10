@@ -19,9 +19,12 @@ a property or an expected log to make a test pass.**
   components and their inbox queues; `Cell.start` starts their threads.
   Components get their queues there, never from each other. It knows nothing
   of the scenario.
-- The controller uses only the real clock. Running faster than real time is the
-  test driver's job: it gives shorter times, speeds up the environment the same
-  way, and converts the log back.
+- `RunContext(speed)` advances the cell's clock `speed` times faster than real
+  time (`now_ms` reports cell time and queue waits convert back to real
+  seconds), so the controller and hardware work entirely in cell time without
+  knowing `speed`. The test driver passes `Timing.SPEC` and the scenario's
+  hardware times unchanged, paces operator actions against `now_ms`, and returns
+  the log already in cell time with no conversion.
 - The environment is the operator (who dispatches jobs) and the person who may
   break the curtain, both played by the tests. The operator talks only to the
   robots' hardware (D3); the curtain is tripped into the coordinator (D11). The

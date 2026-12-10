@@ -69,9 +69,10 @@ mypy src tests scripts       # types, no warnings
 REPEAT=10 pytest -k scenario # run each scenario 10 times (S5's race, and flaky timing)
 ```
 
-The scenarios run on real threads and the real clock, five times faster than
-real time, and the log is converted back, so logs and expected logs are in the
-cell's own time (TEST.md, section 3.4). Each run writes its log to
+The scenarios run on real threads with `RunContext` advancing cell time five
+times faster than real time (while converting queue waits to real seconds), so
+logs and expected logs are already in the cell's own time without conversion
+(TEST.md, section 3.4). Each run writes its log to
 `tests/actuals/<name>.actual.txt`; to check one by hand:
 
 ```

@@ -131,7 +131,7 @@ sequenceDiagram
 |---|---|---|
 | The scenarios | `scenarios/` | a scenario file and an expected log for each scenario (section 3.3) |
 | The test | `tests/test_scenarios.py`: `test_every_scenario_file` | runs every scenario file through the test driver; checks P1 over the whole log (`both_in_zone`), since an expected log with gaps cannot; writes the actual log to `tests/actuals/`, and runs `tracecheck` on it; reports which alternative each run of S5 matched |
-| The test driver | `tests/scenario_runner.py` | reads a scenario file into a `Scenario` (dispatches, curtain, times); `run(scenario, speed)` starts the cell with its times divided by `speed`, plays the operator on the calling thread, stops the cell, and returns the log in the cell's time |
+| The test driver | `tests/scenario_runner.py` | reads a scenario file into a `Scenario` (dispatches, curtain, times); `run(scenario, speed)` creates a `RunContext(speed)` whose clock runs `speed` times faster than real time, starts the cell with `Timing.SPEC` and the scenario's hardware times unchanged, plays the operator on the calling thread, stops the cell, and returns the log (already in the cell's time) |
 | The checker | `tracecheck/tracecheck.py` | compares an actual log with its expected log, in order and within the time bounds, and says where they differ (Python 3.8+, standard library only) |
 | Run every check | `scripts/check.py` | the one command, also run by CI: `pytest` (every unit test and scenario), `ruff check .` and `mypy src tests scripts`, each run even when another fails; exits non-zero if any failed |
 
@@ -235,12 +235,15 @@ log into an expected log (criterion 2).
 
 ### 3.4 Testing on real threads
 
-Everything runs on real threads and the real clock, `speed` times faster than
-real time. The cell does not know it (SPEC.md, D9): the run divides every time
-by `speed` (the robots' times, the hardware's travel and work, the operator's
-times) and multiplies the times in the log back, `StartTimer` durations
-included, so logs and expected logs are in the cell's time. `speed` must divide
-1000.
+Everything runs on real threads with `RunContext(speed)` advancing cell time
+`speed` times faster than real time. The cell does not know it (SPEC.md, D9):
+the run passes `Timing.SPEC` and the hardware's `travel` and `work` times
+unchanged, while `RunContext` reports cell time from `now_ms()` and converts
+queue waits back to real seconds (and the test driver scales its real-time
+sleeps between operator actions by `speed`). Because `RunContext` timestamps
+every log entry with `now_ms()` and `StartTimer` uses the unchanged cell
+times, logs and expected logs are already in the cell's time with no
+conversion. `speed` must divide 1000.
 
 **Python threads take turns.** Because of the global interpreter lock, only one
 thread runs Python at a time, and the operating system hands the lock around in
