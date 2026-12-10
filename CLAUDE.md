@@ -38,7 +38,8 @@ a property or an expected log to make a test pass.**
 ## Conventions
 
 - One small task at a time. Run every test and the linters (`pytest`,
-  `ruff check .`, `mypy src tests`) before reporting a task finished, and report
+  `ruff check .`, `mypy src tests scripts`) before reporting a task finished,
+  and report
   any failure as it is.
 - Every timing value is a named constant that matches SPEC.md (required times:
   `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
@@ -84,6 +85,6 @@ a property or an expected log to make a test pass.**
 ```
 pytest                         # runs every scenario through tracecheck; checks P1
 ruff check .                   # style and lint, no warnings
-mypy src tests                 # types, no warnings
+mypy src tests scripts         # types, no warnings
 REPEAT=10 pytest -k scenario   # run each scenario 10 times (for S5 and flaky timing)
 ```

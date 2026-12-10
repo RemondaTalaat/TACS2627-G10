@@ -20,14 +20,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install --group dev
 
-      - name: pytest
-        run: pytest
-
-      # The linters run even when the tests fail, so one push shows everything.
-      - name: ruff
-        if: ${{ !cancelled() }}
-        run: ruff check .
-
-      - name: mypy
-        if: ${{ !cancelled() }}
-        run: mypy src tests
+      - name: every check
+        run: python scripts/check.py

@@ -37,6 +37,7 @@ from cell.run_context import RunContext
 
 T = Timing.SPEC
 A = Robot.A
+B = Robot.B
 
 # every message a controller can receive from its hardware, the coordinator or
 # its own timer (SPEC.md, Table 4).
@@ -92,6 +93,19 @@ HANDLED = {
 )
 def test_transitions(state: State, msg: Message, next_state: State, actions: list[Message]) -> None:
     assert on_input(state, msg, A, T) == (next_state, actions)
+
+
+@pytest.mark.parametrize("robot", list(Robot), ids=str)
+@pytest.mark.parametrize("state", [State.ENTERING, State.LEAVING], ids=["T15", "T16"])
+def test_move_timeout_alarm_names_its_own_robot(state: State, robot: Robot) -> None:
+    """T15/T16 for each robot: the Alarm carries the robot that timed out. The
+    log drops the robot inside Alarm(...), and the coordinator ignores an Alarm
+    from a robot that is not the holder (T17), so a controller that always sent
+    Alarm(A) would pass every scenario; only this check catches it.
+
+        # Verifies: T15, T16, P6 (for robot B as well as A)
+    """
+    assert on_input(state, Timeout(), robot, T) == (State.STOPPED, [Stop(), Alarm(robot)])
 
 
 def test_sneak_paths() -> None:
@@ -249,3 +263,24 @@ def test_run_loop_move_timeout(messages: list[Message], expected_log: list[str])
     while not to_co.empty():
         co_msgs.append(to_co.get_nowait())
     assert co_msgs == [Request(A), Alarm(A)]
+
+
+def test_run_loop_move_timeout_robot_b() -> None:
+    """P6/T15 through robot B's run loop: the Alarm that reaches the coordinator
+    names B, the robot that timed out, not A.
+
+        # Verifies: T15, P6 (robot B)
+    """
+    fast = Timing(
+        max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=200
+    )
+    ctx = RunContext(speed=1)
+    inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
+    c = RobotController(ctx, B, fast, inbox, to_hw, to_co)
+    _drive(c, inbox, [Job(), Granted(B)], settle=0.4)
+    assert c.state is State.STOPPED
+    assert [e.text for e in ctx.log()][-2:] == ["Out(B, Stop)", "Out(B, Alarm)"]
+    co_msgs: list[Message] = []
+    while not to_co.empty():
+        co_msgs.append(to_co.get_nowait())
+    assert co_msgs == [Request(B), Alarm(B)]

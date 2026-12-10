@@ -47,16 +47,25 @@ machine, with the thread loop beside it. Read those two first.
 
 ## Run
 
-`pytest` is the one command that runs every test: the unit tests, and every
-scenario in `scenarios/` through `tracecheck`. Only the dev tools need
+`python scripts/check.py` is the one command that runs every check: `pytest`
+(the unit tests, and every scenario in `scenarios/` through `tracecheck`),
+`ruff check .` and `mypy src tests scripts`. It runs all three even when one
+fails, and
+exits non-zero if any did. CI runs the same command. Only the dev tools need
 installing; `pytest` finds `src/` and `tests/` through the `pythonpath` set in
 `pyproject.toml`, so the package itself is not installed.
 
 ```
 pip install --group dev      # pip 25.1+, or: uv sync  (dev is a dependency group, not an extra)
+python scripts/check.py      # every check: pytest, ruff, mypy
+```
+
+Each check can also be run on its own:
+
+```
 pytest                       # runs every scenario through tracecheck; checks P1
 ruff check .                 # lint, no warnings
-mypy src tests               # types, no warnings
+mypy src tests scripts       # types, no warnings
 REPEAT=10 pytest -k scenario # run each scenario 10 times (S5's race, and flaky timing)
 ```
 
