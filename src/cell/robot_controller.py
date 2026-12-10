@@ -2,7 +2,7 @@
 own timer (D5). The decision function ``on_input`` only decides (D4): no I/O, no
 threads, no clock. The thread ``run`` does what it decides.
 
-    # Implements: J1, J2, J3, A1, E1, E2, P1-P7, T1-T9, T15, T16, T23
+    # Implements: J1, J2, J3, J4, A1, E1, E2, P1-P7, D4, D5, D6, T1-T9, T15, T16, T23
 """
 
 from __future__ import annotations

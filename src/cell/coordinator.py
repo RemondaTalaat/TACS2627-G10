@@ -2,7 +2,7 @@
 (D2), plus the light curtain and the emergency stop (D10). The state machine M2
 (SPEC.md, section 3.3). ``on_input`` only decides (D4); ``run`` is the thread.
 
-    # Implements: P1, P2, P3, P4, P6, P7, D2, D7, D10, D12, T10-T14, T17-T22
+    # Implements: J4, P1, P2, P3, P4, P6, P7, D2, D4, D6, D7, D10, D12, T10-T14, T17-T22
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 and starts their threads; stops them. Knows nothing of the operator or the
 scenario (SPEC.md, section 3.4, Table 5).
 
-    # Implements: D1, D9
+    # Implements: D1, D3, D9, D11, D12
 """
 
 from __future__ import annotations

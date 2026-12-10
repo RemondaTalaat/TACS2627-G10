@@ -83,7 +83,7 @@ says: safety, timeliness and robustness, each with a named time.
 
 All are *temporal properties*: statements about the valid traces of events over
 time, checkable on the event log. P1 is a *safety property*: nothing bad ever
-happens. P2 to P6 are *real-time properties*: something good happens within a
+happens. P2 to P7 are *real-time properties*: something good happens within a
 time limit (*bounded liveness*), and, for P5, not before its time either
 (*safety*), and, for P6, raises the alarm at `MOVE_TIMEOUT`, and never before
 or on a confirmed move, and, for P7, brings the zone back into service within
@@ -532,7 +532,7 @@ the `RunContext` (D8); the robots are given their times when the cell starts
 | D6 | Messages with no transition are ignored. | many arrive in normal operation because of timing (e.g. a `Job` while the robot is busy); abnormal ones can be checked in the log | P1 |
 | D7 | `Stopped` and `Emergency` are latched, and keep the token. | safety before service: the zone stays blocked until the cell is reset | P1, P4, P6 |
 | D8 | All messages are logged with their time, including internal ones. | the tests can check the whole system, the protocol between components included | all |
-| D9 | The robots' times are parameters, given when the cell starts (`Timing`, `Config`); `RunContext(speed)` runs the cell's clock `speed` times faster than real time and converts queue waits back to real seconds, so the components work in cell time without knowing `speed`. | the tests run faster by scaling the clock in `RunContext` with `Timing.SPEC` and hardware times unchanged (and logged timestamps already in cell time); the times can still be calibrated without changing the code | P2 to P6 |
+| D9 | The robots' times are parameters, given when the cell starts (`Timing`, `Config`); `RunContext(speed)` runs the cell's clock `speed` times faster than real time and converts queue waits back to real seconds, so the components work in cell time without knowing `speed`. | the tests run faster by scaling the clock in `RunContext` with `Timing.SPEC` and hardware times unchanged (and logged timestamps already in cell time); the times can still be calibrated without changing the code | P2 to P7 |
 | D10 | The coordinator owns the light curtain and drives the emergency stop, because it knows which robot holds the zone (entering, in it, or leaving), and whether anybody holds it at all. | safety is decided where the shared resource lives; the stop targets exactly the robot that holds the zone, with no shared state, and a break with the zone free still blocks the next entry (T18) | P1, P4 |
 | D11 | The environment trips the curtain directly into the coordinator; a fake curtain-hardware driver (as for the robots, D3) is a later refinement. | keeps the system to five components; the injection point is unambiguous for the tests | P4 |
 | D12 | The reset is one operator action delivered to the coordinator, which decides what follows, and to each robot's hardware, which releases the drive latch its `Stop` set. No robot moves until the coordinator tells it to, and the token is not freed until the robot that held it reports *clear*. | the emergency is owned by the coordinator (D10), so its end is too; a latched drive is released where the latch is, in the hardware; and reusing the release protocol (T6, T12, T13) is what keeps P1 true across a reset instead of asserting it | P1, P4, P7 |

@@ -35,7 +35,7 @@ confirm a move (E1, P6) — and the reset that brings the cell back into service
 afterwards (E2, P7). 128 tests pass, `ruff` and `mypy` report no warnings.
 
 - **Requirements:** P1 (never both robots in the zone) is checked over every
-  scenario's whole log, and P2 to P6 are checked from the log with their time
+  scenario's whole log, and P2 to P7 are checked from the log with their time
   bounds; S10 brings P2 and P3 close to their limits, and `SLACK` is kept at
   200 ms so that P4's 1 s bound is tested rather than swallowed by tolerance.
 - **Coverage:** the 19 scenarios take every transition of both state machines
@@ -86,5 +86,5 @@ logs and expected logs are already in the cell's own time without conversion
 `tests/actuals/<name>.actual.txt`; to check one by hand:
 
 ```
-python tracecheck/tracecheck.py scenarios/s1_main.expected.txt tests/actuals/s1_main.actual.txt --slack 1000
+python tracecheck/tracecheck.py scenarios/s1_main.expected.txt tests/actuals/s1_main.actual.txt --slack 200
 ```

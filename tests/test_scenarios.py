@@ -2,8 +2,8 @@
 whole log, and has tracecheck compare the actual log with the expected log
 (TEST.md, section 3.1). Run with ``pytest``.
 
-    # Verifies: J1-J4, A1, E1, P1, P2, P3, P4, P5, P6 (and the protocol,
-    #           via the expected logs)
+    # Verifies: J1-J4, A1, E1, E2, P1, P2, P3, P4, P5, P6, P7 (and the
+    #           protocol, via the expected logs)
 """
 
 from __future__ import annotations

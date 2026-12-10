@@ -148,8 +148,10 @@ sensor instead of at the move command.
       queued behind one that overruns `MAX_DWELL`, and a longer run in the test
       driver. Closed on 2 Dec: S10 queues B behind A's whole overrun, a wait of
       about 7.5 s.
-- [ ] **`SLACK` = `STOP_LIMIT` = 1000 ms**, so P4's bound accepts a stop twice
-      as late as specified.
+- [x] **`SLACK` = `STOP_LIMIT` = 1000 ms**, so P4's bound accepts a stop twice
+      as late as specified. Closed on 10 Dec: `SLACK` is 200 ms, sized from the
+      worst lateness measured over the suite (28 ms), which leaves P4 checked
+      at 1 200 ms instead of 2 000.
 - [x] **P4 covers the curtain only while a robot holds the zone**, so its hazard
       is reachable while the zone is free: a person in the beam, an empty zone,
       then a dispatch. Either refine P4 and M2, or record it in section 2.4 as
@@ -622,11 +624,11 @@ The AI carried out the implementation, while my role was to understand the chang
 
 ### Still open
 
-- [ ] **`RETROSPECTIVE.md`:** Complete the role-rotation table and three individual reflections. These remain the team's responsibility.
+- [x] **`RETROSPECTIVE.md`:** Complete the role-rotation table and three individual reflections. These remain the team's responsibility. Closed on 10 Dec: the rotation table and all four personal reflections are in.
 
 - [x] **S16's expected log:** I requested a separate code-blind validation session. Both expected logs matched line for line, supporting the independence of the oracle, although the process cannot conclusively prove that no implementation knowledge influenced the result.
-- [ ] **P4's wording when the holder is already `Stopped`:** The independent review revealed an ambiguity between P4 and M2.
-- [ ] **Move-timeout oracles:** The review exposed a timing-verification gap in `tracecheck`. Adding `within 2000 of t1` to `Out(A, Stop)` in five expected logs was proposed to strengthen P6 verification.
+- [x] **P4's wording when the holder is already `Stopped`:** The independent review revealed an ambiguity between P4 and M2. Closed on 10 Dec: P4 now states that a holder already in `Stopped` is not commanded again, because its drive was halted when it was stopped, citing D7 and S16.
+- [x] **Move-timeout oracles:** The review exposed a timing-verification gap in `tracecheck`. Adding `within 2000 of t1` to `Out(A, Stop)` in five expected logs was proposed to strengthen P6 verification. Closed on 10 Dec: the bound is on the `Stop` and the `Alarm` of all five (S3, S9, S13, S15, S16).
 - [x] **P2 and P3 limitations:** The analysis established why S10 achieves the maximum possible wait under the current scenario construction rules. The residual risk of accepting an implementation approximately 1.4 seconds slower than specified is documented in TEST.md, Section 1.
 
 ---
@@ -682,7 +684,8 @@ The AI carried out the implementation, while my role was to understand the chang
       for us to decide: whether `RESET_LIMIT` should budget for the message
       hops, as none of our derived bounds does, and that Table 5 does not say
       whether a reset forgets the job a `Stop` interrupted (the code does).
-- [ ] **`RETROSPECTIVE.md`**: the rotation table and three of the reflections.
+- [x] **`RETROSPECTIVE.md`**: the rotation table and three of the reflections.
+      Closed on 10 Dec: both are in.
 
 ---
 

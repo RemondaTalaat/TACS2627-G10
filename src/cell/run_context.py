@@ -7,6 +7,9 @@ times faster than real time: ``now_ms`` reports the cell's own time (real
 elapsed x speed), so the components and the log work entirely in cell time and
 never divide by speed themselves; only the real waits on the queues are
 converted back, here.
+
+    # Implements: D1, D8, D9 (bounded inboxes and nothing else shared; every
+    #              message logged with its time, in time order; the scaled clock)
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 messages.py (every message type, and the category guards), and the RunContext
 clock/log/speed rules.
 
-    # Verifies: Table 4 rendering, D8 (log in order), the speed rule
+    # Verifies: Table 4 rendering, D8 (log in order), D9 (the speed rule)
 """
 
 from __future__ import annotations

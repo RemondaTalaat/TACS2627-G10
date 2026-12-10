@@ -3,7 +3,8 @@ by transition, an exhaustive sneak-path check (every other event ignored), and
 threaded tests of the run loop over the normal, the dwell-timer, the
 emergency, and the move-timeout paths (SPEC.md, Figure 4; TEST.md criterion 3).
 
-    # Verifies: M1 (T1-T9, T15, T16, T23), P6, P7, D6 (ignored), D7 (the latch and its release)
+    # Verifies: M1 (T1-T9, T15, T16, T23), P6, P7, D5, D6, D7 (one timer started,
+    #            replaced and stopped; ignored events; the latch and its release)
 """
 
 from __future__ import annotations

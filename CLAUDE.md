@@ -47,8 +47,9 @@ a property or an expected log to make a test pass.**
   (`pytest`, `ruff check .` and `mypy src tests scripts`), before reporting a
   task finished, and report any failure as it is.
 - Every timing value is a named constant that matches SPEC.md (required times:
-  `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
-  hardware values: `TRAVEL`, `WORK_TIME`, `speed`, `SLACK`).
+  `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`,
+  `RESET_LIMIT`) or TEST.md (test and hardware values: `TRAVEL`, `WORK_TIME`,
+  `speed`, `SLACK`).
 - Test first: each task starts from a scenario that fails (its file and expected
   log, written from the specification). Implement just enough for it to pass,
   then refactor with every scenario passing. Never edit an expected log to make
