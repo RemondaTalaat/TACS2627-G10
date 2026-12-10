@@ -1,0 +1,15 @@
+# S17 (E2; P1, P4, P7; T19, T23): the cell is reset after a curtain stop, with
+# a robot queued behind the one that was stopped. S2, carried on past the stop.
+# A takes the zone and is working when the curtain breaks, so it is stopped in
+# the zone (T7, T14) with B queued behind it. The operator clears the cell and
+# presses reset at 3000: the coordinator leaves Emergency keeping A as holder
+# and tells A to leave (T19), A drives out (T23) and only its own Clear
+# releases the zone (T6), which is what keeps P1 true across the reset -- B is
+# granted the zone at that moment and not before (T13), within RESET_LIMIT of
+# the reset (P7). B then does its job normally, so the cell is back in service.
+travel = 1000
+work = 3000
+dispatch a at 0
+dispatch b at 500
+curtain at 1500
+reset at 3000

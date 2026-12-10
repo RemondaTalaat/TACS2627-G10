@@ -3,7 +3,7 @@ guard and the latched Emergency, and a threaded test of the run loop over the
 FIFO hand-over, the emergency stop, and the move-timeout alarm (SPEC.md,
 Figure 5; TEST.md criterion 3).
 
-    # Verifies: M2 (T10-T14, T17, T18), P6, the FIFO queue, D7 (latched), the logging rule
+    # Verifies: M2 (T10-T14, T17-T22), P6, P7, the FIFO queue, D7, D12, the logging rule
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from cell.messages import (
     Message,
     Release,
     Request,
+    Reset,
+    Resume,
     Robot,
     Stop,
 )
@@ -76,6 +78,40 @@ FREE = State(Kind.FREE)
         # holder and nothing to stop, so the next Request is never granted
         # (P4's second half holds whether or not a robot held the zone)
         (FREE, CurtainBroken(), (State(Kind.EMERGENCY), [])),  # T18
+        # T19: a reset with a holder keeps the token and tells it to leave. The
+        # queue is kept, so the robot waiting is served by T13 once A is clear:
+        # the token is never freed with a robot still in the zone (E2, D12, P1).
+        (
+            State(Kind.EMERGENCY, A, (B,)),
+            Reset(),
+            (State(Kind.HELD, A, (B,)), [Resume(A)]),
+        ),  # T19
+        (
+            State(Kind.EMERGENCY, B, (A,)),
+            Reset(),
+            (State(Kind.HELD, B, (A,)), [Resume(B)]),
+        ),  # T19, the other way round
+        # T20: no holder and nobody waiting, so the zone is simply free again
+        (State(Kind.EMERGENCY), Reset(), (State.FREE, [])),  # T20
+        # T21: no holder but a robot waiting, so the zone goes straight to it
+        (
+            State(Kind.EMERGENCY, None, (A,)),
+            Reset(),
+            (State(Kind.HELD, A, ()), [Granted(A)]),
+        ),  # T21
+        (
+            State(Kind.EMERGENCY, None, (B,)),
+            Reset(),
+            (State(Kind.HELD, B, ()), [Granted(B)]),
+        ),  # T21
+        # T22: a request made while the cell is blocked is queued, not lost,
+        # so the robot that made it does not wait in WAITING for ever (E2)
+        (State(Kind.EMERGENCY), Request(A), (State(Kind.EMERGENCY, None, (A,)), [])),  # T22
+        (
+            State(Kind.EMERGENCY, A, ()),
+            Request(B),
+            (State(Kind.EMERGENCY, A, (B,)), []),
+        ),  # T22
     ],
 )
 def test_transitions(state: State, msg: Message, expected: tuple[State, list[Message]]) -> None:
@@ -96,11 +132,17 @@ def test_transitions(state: State, msg: Message, expected: tuple[State, list[Mes
         # free is *not* ignored any more: T18, below)
         (FREE, Release(A)),
         (FREE, Alarm(A)),
-        # EMERGENCY is latched: nothing changes it (D7)
-        (State(Kind.EMERGENCY, A, ()), Request(B)),
+        # in EMERGENCY everything but a Request (T22) and a Reset (T19-T21)
+        # is ignored: the zone stays blocked until the operator resets it (D7)
         (State(Kind.EMERGENCY, A, ()), Release(A)),
         (State(Kind.EMERGENCY, A, ()), Alarm(A)),
         (State(Kind.EMERGENCY, A, ()), CurtainBroken()),
+        (State(Kind.EMERGENCY, A, (B,)), Request(B)),  # already queued
+        (State(Kind.EMERGENCY, A, ()), Request(A)),  # the holder itself
+        # and a Reset outside EMERGENCY has no transition at all
+        (FREE, Reset()),
+        (State(Kind.HELD, A, ()), Reset()),
+        (State(Kind.HELD, A, (B,)), Reset()),
     ],
 )
 def test_ignored(state: State, msg: Message) -> None:
@@ -120,6 +162,7 @@ INBOUND: list[Message] = [
     Alarm(A),
     Alarm(B),
     CurtainBroken(),
+    Reset(),
 ]
 
 STATES = [
@@ -132,6 +175,8 @@ STATES = [
     State(Kind.EMERGENCY, A, (B,)),
     State(Kind.EMERGENCY, B, (A,)),
     State(Kind.EMERGENCY),  # latched by T18: no holder, nothing to stop
+    State(Kind.EMERGENCY, None, (A,)),  # T18 then T22: no holder, A waiting
+    State(Kind.EMERGENCY, None, (B,)),
 ]
 
 
@@ -152,6 +197,10 @@ def _figure5_has_a_transition(state: State, msg: Message) -> bool:
             return True
         case Kind.HELD, Alarm(d):  # T17
             return d == state.holder
+        case Kind.EMERGENCY, Reset():  # T19 / T20 / T21
+            return True
+        case Kind.EMERGENCY, Request(d):  # T22
+            return d != state.holder and d not in state.queue
         case _:
             return False
 

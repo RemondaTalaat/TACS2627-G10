@@ -13,5 +13,5 @@ Out(A, StopTimer)
 Out(A, Move(Out))
 t1: Out(A, StartTimer(2000))
 In(A, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
-Out(A, Stop)
-Out(A, Alarm)
+Out(A, Stop)                within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT
+Out(A, Alarm)               within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT

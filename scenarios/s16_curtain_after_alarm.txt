@@ -1,0 +1,18 @@
+# S16 (E1; P1, P4, P6; D7): the curtain is broken *after* a move-timeout alarm,
+# which is what makes the coordinator's own side of the fault visible. A is
+# granted the zone and its in-zone sensor never reports (stuck = a in), so on
+# MOVE_TIMEOUT its controller stops the drive and raises Alarm (T15), and the
+# coordinator latches Emergency keeping A as holder (T17). The curtain is then
+# broken 1000 ms later: latched in Emergency the coordinator ignores it, so the
+# break is logged and nothing follows. Without T17 the coordinator would still
+# be Held(A), and the break would take T14 and emit LockOut(Stop(A)) -- which
+# is why S3, S9, S13 and S15 cannot check T17 and this scenario can (TEST.md,
+# section 1, Limitations). P4 is not broken by the silence: A's drive was
+# already commanded to stop at the alarm, 1000 ms before the beam broke, and
+# M2 keeps the holder in Emergency so a stopped robot is never asked to move
+# again.
+travel = 1000
+work = 500
+dispatch a at 0
+stuck = a in
+curtain at 3000

@@ -3,9 +3,8 @@ from __future__ import annotations
 import time
 
 from cell.robot_controller import Timing
-from scenario_runner import END_MARGIN_MS, Scenario, run
+from scenario_runner import END_MARGIN_MS, SPEED, Scenario, run
 
-SPEED = 5
 ZONE_LIMIT = Timing.SPEC.zone_limit  # P3
 
 

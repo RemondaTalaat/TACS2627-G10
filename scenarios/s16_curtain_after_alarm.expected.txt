@@ -1,0 +1,14 @@
+# Expected log of S16 (E1; P1, P4, P6; D7). Drafted from SPEC.md M1 (T1, T2,
+# T15) and M2 (T10, T17, and "once in Emergency every message is ignored"),
+# never from the program's output. The last line is the point of the scenario:
+# the coordinator logs the break it received (Table 4) and sends nothing, so no
+# LockOut(Stop(A)) may follow it, and nothing else may either.
+In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+t1: Out(A, StartTimer(2000))
+In(A, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
+Out(A, Stop)                within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT
+Out(A, Alarm)               within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT
+LockIn(CurtainBroken)

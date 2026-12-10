@@ -3,7 +3,7 @@ by transition, an exhaustive sneak-path check (every other event ignored), and
 threaded tests of the run loop over the normal, the dwell-timer, the
 emergency, and the move-timeout paths (SPEC.md, Figure 4; TEST.md criterion 3).
 
-    # Verifies: M1 (T1-T9, T15, T16), P6, D6 (ignored messages), D7 (latched), the logging rule
+    # Verifies: M1 (T1-T9, T15, T16, T23), P6, P7, D6 (ignored), D7 (the latch and its release)
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from cell.messages import (
     Move,
     Release,
     Request,
+    Resume,
     Robot,
     StartTimer,
     Stop,
@@ -37,10 +38,20 @@ from cell.run_context import RunContext
 
 T = Timing.SPEC
 A = Robot.A
+B = Robot.B
 
 # every message a controller can receive from its hardware, the coordinator or
 # its own timer (SPEC.md, Table 4).
-INBOUND: list[Message] = [Job(), Granted(A), InZone(), Clear(), Done(), Timeout(), Stop(robot=A)]
+INBOUND: list[Message] = [
+    Job(),
+    Granted(A),
+    InZone(),
+    Clear(),
+    Done(),
+    Timeout(),
+    Stop(robot=A),
+    Resume(A),
+]
 
 # (state, message type) pairs that M1 has a transition for (Figure 4).
 HANDLED = {
@@ -55,6 +66,7 @@ HANDLED = {
     (State.LEAVING, Stop),  # T9
     (State.ENTERING, Timeout),  # T15
     (State.LEAVING, Timeout),  # T16
+    (State.STOPPED, Resume),  # T23
 }
 
 
@@ -88,10 +100,29 @@ HANDLED = {
         (State.LEAVING, Stop(robot=A), State.STOPPED, [Stop(), StopTimer()]),  # T9
         (State.ENTERING, Timeout(), State.STOPPED, [Stop(), Alarm(A)]),  # T15
         (State.LEAVING, Timeout(), State.STOPPED, [Stop(), Alarm(A)]),  # T16
+        (
+            State.STOPPED,
+            Resume(A),
+            State.LEAVING,
+            [Move(Motion.OUT), StartTimer(T.move_timeout)],
+        ),  # T23
     ],
 )
 def test_transitions(state: State, msg: Message, next_state: State, actions: list[Message]) -> None:
     assert on_input(state, msg, A, T) == (next_state, actions)
+
+
+@pytest.mark.parametrize("robot", list(Robot), ids=str)
+@pytest.mark.parametrize("state", [State.ENTERING, State.LEAVING], ids=["T15", "T16"])
+def test_move_timeout_alarm_names_its_own_robot(state: State, robot: Robot) -> None:
+    """T15/T16 for each robot: the Alarm carries the robot that timed out. The
+    log drops the robot inside Alarm(...), and the coordinator ignores an Alarm
+    from a robot that is not the holder (T17), so a controller that always sent
+    Alarm(A) would pass every scenario; only this check catches it.
+
+        # Verifies: T15, T16, P6 (for robot B as well as A)
+    """
+    assert on_input(state, Timeout(), robot, T) == (State.STOPPED, [Stop(), Alarm(robot)])
 
 
 def test_sneak_paths() -> None:
@@ -153,7 +184,8 @@ def test_run_loop_dwell_timeout() -> None:
     """A1/P5/T5: with no Done, the dwell timer fires and the robot auto-leaves.
     A short MAX_DWELL keeps the test fast; note no StopTimer (the timer fired)."""
     fast = Timing(
-        max_dwell=200, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000
+        max_dwell=200, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000,
+        reset_limit=2000
     )
     ctx = RunContext(speed=1)
     inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
@@ -237,7 +269,8 @@ def test_run_loop_move_timeout(messages: list[Message], expected_log: list[str])
     MOVE_TIMEOUT, stops the drive, raises Alarm to the coordinator, and latches
     STOPPED."""
     fast = Timing(
-        max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=200
+        max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=200,
+        reset_limit=2000
     )
     ctx = RunContext(speed=1)
     inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
@@ -249,3 +282,25 @@ def test_run_loop_move_timeout(messages: list[Message], expected_log: list[str])
     while not to_co.empty():
         co_msgs.append(to_co.get_nowait())
     assert co_msgs == [Request(A), Alarm(A)]
+
+
+def test_run_loop_move_timeout_robot_b() -> None:
+    """P6/T15 through robot B's run loop: the Alarm that reaches the coordinator
+    names B, the robot that timed out, not A.
+
+        # Verifies: T15, P6 (robot B)
+    """
+    fast = Timing(
+        max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=200,
+        reset_limit=2000
+    )
+    ctx = RunContext(speed=1)
+    inbox, to_hw, to_co = ctx.new_inbox(), ctx.new_inbox(), ctx.new_inbox()
+    c = RobotController(ctx, B, fast, inbox, to_hw, to_co)
+    _drive(c, inbox, [Job(), Granted(B)], settle=0.4)
+    assert c.state is State.STOPPED
+    assert [e.text for e in ctx.log()][-2:] == ["Out(B, Stop)", "Out(B, Alarm)"]
+    co_msgs: list[Message] = []
+    while not to_co.empty():
+        co_msgs.append(to_co.get_nowait())
+    assert co_msgs == [Request(B), Alarm(B)]

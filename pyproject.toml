@@ -24,7 +24,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 # The same import roots pytest uses (pythonpath above), so `scenario_runner`
 # resolves here too; explicit bases keep tests/ from being seen twice, as both
 # `scenario_runner` and `tests.scenario_runner`.

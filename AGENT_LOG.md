@@ -431,6 +431,48 @@ thing.
 
 ---
 
+## 2026-12-03: B-side P6 scenarios and the B `T17` unit case
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+*Recorded from `test/p6-b-side`, which was not merged: the scenarios it added
+as S12 and S13 reached `main` under the names S13 and S15, from the 12-03
+session above, with a `GRANT_LIMIT` bound the branch's logs did not have, and
+its `Held(B, (A,))` + `Alarm(B)` unit case is already in
+`tests/test_coordinator.py`. The branch is closed; the entry is kept for the
+finding below, which `main` still carried until this branch corrected it.*
+
+- **Goal:** close the gap that P6's move-timeout path was only exercised with
+  robot A, and make the B-side coordinator claim testable rather than merely
+  asserted.
+- **Context:** SPEC.md (M1 T15/T16, M2 T17, P6, P1), TEST.md S3/S9, and the
+  review note that no scenario exercised B's move-timeout alarm.
+- **Asked:** add `stuck = b in` and `stuck = b out` scenarios with expected
+  logs written from the specification, update TEST.md, and then review whether
+  the new scenarios are redundant with the existing unit tests.
+- **Accepted:** the two scenarios, and kept S3 and S9 as well. The unit tests
+  check the decision functions, but only the scenarios exercise the threaded
+  path and the event log end to end. I checked the expected logs against S3/S9,
+  ran the full suite, and ran both ten times with `REPEAT=10`.
+- **Corrected:** the first draft said the logs show the coordinator latching
+  `Emergency` and keeping B. That is not observable: the queue looks the same
+  whether or not `Emergency` is entered, so the scenarios alone would not catch
+  a coordinator that ignored B's `Alarm`. I corrected TEST.md and the scenario
+  comments, and added a B-side T17 unit case:
+  `Held(B, (A,))` + `Alarm(B)` -> `Emergency(B, (A,))`.
+- **Corrected:** the S13 description called it a "mirror of S9", but it also
+  dispatches A and queues it; S9 does not. Reworded to "S9's exit failure for
+  B, with A queued", so the scenario, its expected log and the test plan agree.
+
+### What I rejected
+
+- **Dropping S3/S9 as redundant.** The review raised whether the B-side
+  scenarios made the A-side ones redundant with the unit tests. I kept all
+  four: the unit tests cover `on_input`, while the scenarios cover the real
+  threads, the hardware fake, the FIFO queue and the log.
+
+---
+
 ## 2026-12-05: verification hardening (parser tests and the unit-test list)
 
 **Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
@@ -507,6 +549,143 @@ thing.
 
 ---
 
+## 2026-12-08: robot B's Alarm, and one command for every check
+
+**Member:** Tiago Simões. **Tool / model:** Claude Opus 5.5.
+
+- **Goal:** close two gaps raised in a review: the `Alarm` raised by robot B
+  was never checked, and the README named no single command that runs every
+  check.
+- **Context:** `main` after PR #6 (99 tests passing), SPEC.md (M1, T15, T16,
+  T17), TEST.md, CLAUDE.md, the CI workflow.
+- **Asked:** add T15/T16 tests with robot B asserting `Alarm(B)`; add one
+  command for every check, used by CI too.
+- **Serves:** T15, T16, P6; Assignment, section 6 (one command).
+
+### What I accepted, and how I checked it
+
+- **The gap was real.** With the controller broken on purpose to always raise
+  `Alarm(A)`, all 99 existing tests still passed: the log drops the robot
+  inside `Alarm(...)`, and the coordinator ignores an `Alarm` from a robot that
+  is not the holder, so S13 cannot see it.
+- **T15/T16 for each robot** in `tests/test_robot_controller.py`: the decision
+  function for A and B, and robot B's run loop, checking that the `Alarm`
+  reaching the coordinator names B. Against the same broken controller, the 3
+  B-side tests fail. The controller was then restored.
+- **`scripts/check.py`**, the one command: runs `pytest`, `ruff check .` and
+  `mypy src tests`, each even when another fails, and exits non-zero if any
+  failed. Checked both ways: everything passing, and a failing check in the
+  middle (the next one still ran, exit 1). CI now runs the same command;
+  README.md and TEST.md name it.
+- **The checks.** `python scripts/check.py`: 104 passed, `ruff` and `mypy`
+  clean.
+
+---
+
+## 2026-12-10: closing the review's open findings, and S16
+
+**Member:** Remonda. **Tool / model:** Claude Opus 5.5 (repository attached).
+
+- **Goal:** Merge the three remaining branches and address the outstanding findings in `TEST_REVIEW.md`, ensuring consistency between the code, documentation and assignment requirements.
+- **Context:** The repository, SPEC.md, TEST.md, CLAUDE.md, TEST_REVIEW.md and the assignment statement.
+- **Asked:** I guided the AI through a comprehensive project review and the implementation of the necessary corrections. My focus was on understanding the proposed solutions, identifying potential gaps, questioning assumptions and ensuring that changes were technically justified. All decisions and changes required my review before integration.
+
+### What I decided
+
+- **The order of the work.** Review and merge the outstanding branches first, then address code and documentation findings, and finally the retrospective.
+- **`SLACK` = 200 ms.** I questioned the proposed timing tolerance and requested empirical evidence. The maximum observed deviation was 28 ms, with curtain stops within 2 ms of the break. Based on these results, I selected 200 ms, strengthening P4 verification from 2,000 ms to 1,200 ms.
+- **Thread-death reporting.** I discussed three alternatives with the AI and selected explicit failure reporting and run termination, understanding the implications of extending `RunContext` with `fail` and `failures`.
+- **P4 assumptions.** I approved clarifying SPEC.md 2.4 to distinguish architectural assumptions and timing requirements from guarantees enforced by the implementation.
+- **Introducing S16.** I recognised the need for an additional scenario and required an independent, code-blind derivation of its expected log.
+- **Version control.** I required changes to remain staged until reviewed and decided to preserve merged branches for assessment traceability.
+- **The CI trade-off.** I selected the single-command approach after reviewing its compliance with the assignment and understanding the loss of individual check visibility.
+
+### What I required as evidence before accepting
+
+- **The slack fix.** I asked the AI to demonstrate whether the previous tolerance could conceal timing violations. Delaying the emergency stop by 1,900 cell ms allowed S2 and S11 to pass incorrectly. With `SLACK = 200 ms`, both correctly failed.
+- **Test completeness.** I questioned whether any system behaviour remained untested. The coverage analysis reported 99% statement coverage and 98% branch coverage, with four uncovered paths identified as unreachable by design.
+- **S16's effectiveness.** I required evidence that S16 addressed a genuine testing gap. Removing `T17` from `on_input` caused S16 to fail while S3, S9, S13 and S15 continued to pass.
+- **P2 and P3 limitations.** I questioned how closely the scenarios could approach their timing bounds. With AI-assisted analysis, I understood why 7,500 ms is the maximum achievable wait against a `GRANT_LIMIT` of 9,000 ms, making S10 optimal under the existing testing constraints.
+
+### What I accepted, and how I checked it
+
+- **Full inbox and hung-thread reporting.** I guided the AI towards explicit reporting of `queue.Full` exceptions and threads surviving `Cell.stop()`. I reviewed the reasoning behind the implementation and ensured that recording failures separately from the message log respected D8.
+- **Documentation consistency.** I reviewed the inconsistencies identified with AI assistance, including the `SLACK` justification, missing `T18`, inaccurate scenario descriptions, unsupported claims in CLAUDE.md and timing requirements in SPEC.md. I checked the proposed corrections against the corresponding project files.
+
+The AI carried out the implementation, while my role was to understand the changes, assess their relevance and implications, and identify any remaining gaps before accepting them.
+
+### What I rejected or corrected
+
+- **Insufficiently justified solutions.** I challenged recommendations that lacked supporting evidence and requested further analysis or experiments before accepting them.
+- **Unbalanced attribution of contributions.** I corrected the initial agent log to distinguish between AI-assisted implementation and my contribution through technical guidance, understanding, decision-making and validation.
+- **Unauthorised commits.** When the AI committed changes prematurely, I requested that they be returned to the staging area for review before integration.
+
+### Still open
+
+- [ ] **`RETROSPECTIVE.md`:** Complete the role-rotation table and three individual reflections. These remain the team's responsibility.
+
+- [x] **S16's expected log:** I requested a separate code-blind validation session. Both expected logs matched line for line, supporting the independence of the oracle, although the process cannot conclusively prove that no implementation knowledge influenced the result.
+- [ ] **P4's wording when the holder is already `Stopped`:** The independent review revealed an ambiguity between P4 and M2.
+- [ ] **Move-timeout oracles:** The review exposed a timing-verification gap in `tracecheck`. Adding `within 2000 of t1` to `Out(A, Stop)` in five expected logs was proposed to strengthen P6 verification.
+- [x] **P2 and P3 limitations:** The analysis established why S10 achieves the maximum possible wait under the current scenario construction rules. The residual risk of accepting an implementation approximately 1.4 seconds slower than specified is documented in TEST.md, Section 1.
+
+---
+## 2026-12-10, later: the reset (E2), and the last review findings
+
+**Member:** Remonda. **Tool / model:** Claude Opus 5.5 (repository attached).
+
+- **Goal:** close the findings still open above, then add what I judged was
+  actually missing: a reset after an emergency.
+- **Context:** SPEC.md, TEST.md, CLAUDE.md and those open items.
+- **Asked:** the documentation drift and the wording findings first, then
+  specify and build the reset. The assistant proposed and wrote; I decided.
+
+### What I decided
+
+- **To add the reset at all.** An emergency ending the run for good was the
+  biggest gap left, and section 2.4 excluded it rather than answering it.
+- **That it drives the stopped robot out**, not merely clears the two latches.
+  Of the three ways offered, clearing the latches would have left P1 resting on
+  the operator having emptied the zone by hand; keeping the token with the
+  holder until its own `Clear` releases it (T19, T23, then T6 and T12 or T13)
+  makes P1 hold by construction, and needed no change to the P1 oracle.
+- **That a `Request` during an emergency is queued, not lost** (T22): a lost
+  `Job` leaves a robot `Idle`, a lost `Request` leaves it `Waiting` for ever.
+  That decision is what turned up T21, the reset with nobody to clear but
+  somebody waiting.
+- **P7, `RESET_LIMIT` = 2 s**, derived from the holder's exit, rather than a
+  flow with no bound; and **P4 reworded** for a holder already `Stopped`, which
+  the code-blind session had questioned.
+
+### What I checked
+
+- Test first: the scenarios and their expected logs before any code, failing on
+  the missing lines and not on something else.
+- Three mutations, each reverted. T19 handing the zone on without clearing the
+  holder fails S17 **on P1**, which is the reset's whole safety claim; T22
+  removed fails S18; a drive that keeps its latch fails S17 on a `Timeout`
+  where `Clear` belongs.
+- `tracecheck` ignores the gap between two adjacent lines, so I had
+  `Out(X, Stop)` and `Out(X, Alarm)` bounded in S3, S9, S13, S15 and S16: a
+  stop logged 1 s late now fails all five, and passed before.
+- 128 tests, `ruff` and `mypy` clean, every reachable branch exercised.
+
+### Still open
+
+- [x] **S17 to S19's expected logs** have had the code-blind re-derivation,
+      as S16's did. S17's matches ours line for line, and that session, given
+      only the specification, reached the same answer to the question the whole
+      reset turns on -- that the other robot may be granted the zone only after
+      `In(A, Clear)` -- citing E2, M2's shape, section 3.3 and P1. S18 and S19
+      match too, bar a label: ours anchors P2 on `In(A, Job)` and theirs on
+      `Out(A, Request)`, which is how S10 already does it. It raised two things
+      for us to decide: whether `RESET_LIMIT` should budget for the message
+      hops, as none of our derived bounds does, and that Table 5 does not say
+      whether a reset forgets the job a `Stop` interrupted (the code does).
+- [ ] **`RETROSPECTIVE.md`**: the rotation table and three of the reflections.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.
@@ -548,3 +727,11 @@ Section 7 asks each of us for at least two, in our own words.
      D8 is the log order. I rewrote the bullet to name exactly what the file
      verifies: rendering, log order (D8), the speed rule (D9) and the bounded
      inboxes (D1).
+  3. **An overstated coordinator rationale in the B-side P6 scenarios.** The
+     agent's draft claimed their logs showed the coordinator latching
+     `Emergency` and keeping B as holder. The log cannot show that: with or
+     without `Emergency`, A stays queued and no `Granted(A)` follows, so the
+     scenarios would not catch a coordinator that ignored B's `Alarm`. I
+     corrected TEST.md and the scenario comments and required a B-side `T17`
+     unit case, so the coordinator's latch and holder behaviour are actually
+     checked.

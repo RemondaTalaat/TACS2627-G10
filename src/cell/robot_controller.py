@@ -2,7 +2,7 @@
 own timer (D5). The decision function ``on_input`` only decides (D4): no I/O, no
 threads, no clock. The thread ``run`` does what it decides.
 
-    # Implements: J1, J2, J3, A1, E1, P1, P2, P3, P4, P5, P6, T1-T9, T15, T16
+    # Implements: J1, J2, J3, A1, E1, E2, P1-P7, T1-T9, T15, T16, T23
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from .messages import (
     Move,
     Release,
     Request,
+    Resume,
     Robot,
     StartTimer,
     Stop,
@@ -42,12 +43,28 @@ class Timing:
     grant_limit: int  # P2: request -> Granted
     zone_limit: int  # P3: request -> InZone (end to end)
     move_timeout: int  # P6: Move -> InZone / Clear
+    reset_limit: int  # P7: Reset -> the zone available again
 
     SPEC: ClassVar[Timing]  # the required times of SPEC.md, section 2.2 (D9)
 
 
+# The required times of SPEC.md, section 2.2, as the named constants Table 5
+# says this module exposes. Timing.SPEC is built from them (D9), so a time is
+# written once and the tests can refer to it by its name in the specification.
+MAX_DWELL = 5000  # P5: the longest a robot may stay in the zone
+STOP_LIMIT = 1000  # P4: broken curtain -> stop command
+GRANT_LIMIT = 9000  # P2: Request -> Granted
+ZONE_LIMIT = 11000  # P3: Request -> InZone
+MOVE_TIMEOUT = 2000  # P6: Move -> InZone / Clear
+RESET_LIMIT = 2000  # P7: Reset -> the zone available again (the holder's exit)
+
 Timing.SPEC = Timing(
-    max_dwell=5000, stop_limit=1000, grant_limit=9000, zone_limit=11000, move_timeout=2000
+    max_dwell=MAX_DWELL,
+    stop_limit=STOP_LIMIT,
+    grant_limit=GRANT_LIMIT,
+    zone_limit=ZONE_LIMIT,
+    move_timeout=MOVE_TIMEOUT,
+    reset_limit=RESET_LIMIT,
 )
 
 
@@ -65,10 +82,10 @@ def on_input(
 ) -> tuple[State, list[Message]]:
     """The decision function for M1. Returns the next state and the messages to
     send, in order. Every message with no transition is ignored (D6); STOPPED is
-    latched (D7). Review this against Figure 4 (SPEC.md), transition by
-    transition.
+    latched until a Resume tells the robot to leave (T23, D7). Review this
+    against Figure 4 (SPEC.md), transition by transition.
 
-        # Implements: P6, T15, T16
+        # Implements: P6, P7, T15, T16, T23
         # Verifies against: M1 (SPEC.md, section 3.3)
     """
     match state, msg:
@@ -94,7 +111,9 @@ def on_input(
             return State.STOPPED, [Stop(), Alarm(robot)]
         case State.LEAVING, Timeout():  # T16 (P6: move-out timeout)
             return State.STOPPED, [Stop(), Alarm(robot)]
-        case _:  # ignored (D6); STOPPED is latched (D7)
+        case State.STOPPED, Resume():  # T23 (E2: the cell is reset, so leave the zone)
+            return State.LEAVING, [Move(Motion.OUT), StartTimer(timing.move_timeout)]
+        case _:  # ignored (D6); STOPPED is left only by T23 (D7)
             return state, []
 
 

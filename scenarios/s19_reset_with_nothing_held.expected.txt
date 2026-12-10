@@ -1,0 +1,21 @@
+# Expected log of S19 (E2; P1, P2, P7; T20). Written from SPEC.md M2 (T18,
+# T20) and M1 (T1-T4, T6); never from the program's output. The reset is
+# logged and answered by nothing, because there is no holder to clear and no
+# robot waiting; the cell is then back in service, which the cycle after it
+# is what demonstrates.
+LockIn(CurtainBroken)
+LockIn(Reset)
+t1: In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))         within 9000 of t1     # P2: GRANT_LIMIT
+Out(A, Move(In))
+Out(A, StartTimer(2000))
+In(A, InZone)               within 11000 of t1    # P3: ZONE_LIMIT
+Out(A, StartTimer(5000))
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))
+Out(A, StartTimer(2000))
+In(A, Clear)
+Out(A, StopTimer)
+Out(A, Release)

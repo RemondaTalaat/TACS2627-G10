@@ -1,8 +1,11 @@
 # Project rules for AI agents
 
 The agent context file for this project (TACS 2026/27, assignment II, problem
-10, group G10): a two-robot work-zone controller in Python 3.12. The same file
-serves Claude Code, GitHub Copilot and Cursor.
+10, group G10): a two-robot work-zone controller in Python 3.12. This is the one
+place the rules live. `AGENTS.md` and `.github/copilot-instructions.md` point
+here rather than repeating them, so Claude Code, OpenCode, Antigravity, Cursor
+and GitHub Copilot are all given this file and there is no second copy to
+drift.
 
 Read [SPEC.md](SPEC.md) first, then [TEST.md](TEST.md). They are the reference:
 **if the code and the specification disagree, stop and say so, and do not change
@@ -19,9 +22,12 @@ a property or an expected log to make a test pass.**
   components and their inbox queues; `Cell.start` starts their threads.
   Components get their queues there, never from each other. It knows nothing
   of the scenario.
-- The controller uses only the real clock. Running faster than real time is the
-  test driver's job: it gives shorter times, speeds up the environment the same
-  way, and converts the log back.
+- `RunContext(speed)` advances the cell's clock `speed` times faster than real
+  time (`now_ms` reports cell time and queue waits convert back to real
+  seconds), so the controller and hardware work entirely in cell time without
+  knowing `speed`. The test driver passes `Timing.SPEC` and the scenario's
+  hardware times unchanged, paces operator actions against `now_ms`, and returns
+  the log already in cell time with no conversion.
 - The environment is the operator (who dispatches jobs) and the person who may
   break the curtain, both played by the tests. The operator talks only to the
   robots' hardware (D3); the curtain is tripped into the coordinator (D11). The
@@ -37,9 +43,9 @@ a property or an expected log to make a test pass.**
 
 ## Conventions
 
-- One small task at a time. Run every test and the linters (`pytest`,
-  `ruff check .`, `mypy src tests`) before reporting a task finished, and report
-  any failure as it is.
+- One small task at a time. Run the one command, `python scripts/check.py`
+  (`pytest`, `ruff check .` and `mypy src tests scripts`), before reporting a
+  task finished, and report any failure as it is.
 - Every timing value is a named constant that matches SPEC.md (required times:
   `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
   hardware values: `TRAVEL`, `WORK_TIME`, `speed`, `SLACK`).
@@ -82,8 +88,14 @@ a property or an expected log to make a test pass.**
 ## Running
 
 ```
+python scripts/check.py        # the one command: pytest, ruff and mypy, each run even if another fails
+```
+
+Each check on its own, when that is what you want:
+
+```
 pytest                         # runs every scenario through tracecheck; checks P1
 ruff check .                   # style and lint, no warnings
-mypy src tests                 # types, no warnings
+mypy src tests scripts         # types, no warnings
 REPEAT=10 pytest -k scenario   # run each scenario 10 times (for S5 and flaky timing)
 ```

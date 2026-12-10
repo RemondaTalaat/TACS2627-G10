@@ -28,6 +28,7 @@ class RunContext:
         self._speed = speed
         self._start = time.monotonic()
         self._log: list[Entry] = []
+        self._failures: list[str] = []
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
@@ -71,9 +72,18 @@ class RunContext:
         return queue.Queue(maxsize=QUEUE)
 
     def send(self, inbox: queue.Queue[Message], msg: Message) -> None:
-        """Put a message on a component's inbox, blocking if it is full (it
-        should not be, in these scenarios). Never drops a message silently."""
-        inbox.put(msg, timeout=self._real_seconds(POLL_MS) * 4)
+        """Put a message on a component's inbox, blocking while it is full (it
+        should not be, in these scenarios). Never drops a message silently: an
+        inbox that stays full is a failure of the whole run, not of one message,
+        because letting ``queue.Full`` out of here would end the sending
+        component's thread and remove it from the system unnoticed -- every
+        later scenario message would then simply be missing from the log. So it
+        is recorded and the run is stopped (D1: the queues are bounded so that
+        back pressure is visible)."""
+        try:
+            inbox.put(msg, timeout=self._real_seconds(POLL_MS) * 4)
+        except queue.Full:
+            self.fail(f"inbox full, {msg!r} not delivered")
 
     def receive(self, inbox: queue.Queue[Message], within_ms: int | None) -> Message | None:
         """Wait for one message, at most ``within_ms`` of cell time (or just a
@@ -85,6 +95,19 @@ class RunContext:
             return inbox.get(timeout=self._real_seconds(wait))
         except queue.Empty:
             return None
+
+    # --- failures --------------------------------------------------------
+    def fail(self, what: str) -> None:
+        """Record something that went wrong in the plumbing, with its time, and
+        stop the run. Not a message and not part of the event log (D8): the
+        tests read it beside the log, and a run that records one fails."""
+        with self._lock:
+            self._failures.append(f"{self.now_ms()} ms: {what}")
+        self.request_stop()
+
+    def failures(self) -> list[str]:
+        with self._lock:
+            return list(self._failures)
 
     # --- stop flag -------------------------------------------------------
     def request_stop(self) -> None:
