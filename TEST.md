@@ -14,10 +14,10 @@ specification.
 The tests are adequate when:
 
 1. **Coverage.** The scenarios exercise every journey (J1 to J4), the
-   alternative and exception flows (A1, E1), and every state-machine transition
-   (T1 to T9, T15, T16 of the robot, T10 to T14, T17, T18 of the
-   coordinator), as section 2 shows.
-2. **Requirements verification.** Every property (P1 to P6) is challenged by at
+   alternative and exception flows (A1, E1, E2), and every state-machine
+   transition (T1 to T9, T15, T16, T23 of the robot, T10 to T14, T17 to T22 of
+   the coordinator), as section 2 shows.
+2. **Requirements verification.** Every property (P1 to P7) is challenged by at
    least one scenario. The actual logs match the expected logs, timing bounds
    included, and the expected logs are written from the specification, never
    from the program's output: when they differ, the specification decides
@@ -97,15 +97,19 @@ then the properties it challenges.
 | S14 | The curtain is broken while the zone is free (E1; P1, P4) | The curtain is broken when no robot holds the zone, so there is nobody to stop; the beam is broken all the same, so the coordinator latches `Emergency` (T18). Robot A, dispatched 1.5 s later, requests the zone and is never granted it: nobody is driven in beside the person who broke the beam. | curtain at 0.5 s, A at 2 s; travel 1 s, work 0.5 s | all of it: the break logged with no stop, then A's `Job` and `Request`; nothing after | T18 |
 | S15 | A drive fails to confirm `Move(Out)`, for robot B (E1; P1, P2, P6) | B enters and finishes its job, then starts moving out, but its *clear* sensor never reports, with A queued behind it. On `MOVE_TIMEOUT`, B's controller stops the drive, raises `Alarm` to the coordinator, and latches `Stopped`; the coordinator latches `Emergency` and keeps B as holder, so A is never granted the zone. S9's exit failure for robot B, with A queued. | B at 0, A at 0.5 s; travel 1 s, work 0.5 s; `stuck = b out` | all of it: B's `Done`, `StopTimer`, `Move(Out)`, `StartTimer(2000)`, `Timeout` after and within `MOVE_TIMEOUT`, `Stop`, `Alarm`; A never granted; nothing after | none |
 | S16 | The curtain is broken after a move-timeout alarm (E1; P1, P4, P6; D7) | A's *in zone* sensor never reports, so its controller stops the drive and raises `Alarm`, and the coordinator latches `Emergency` keeping A as holder. The curtain is then broken 1 s later: latched in `Emergency` the coordinator ignores it, so the break is logged and nothing follows. This is what makes the coordinator's side of the move-timeout fault observable, which S3, S9, S13 and S15 cannot do (section 1). P4 still holds: A's drive was commanded to stop a second before the beam broke, and M2 keeps the holder in `Emergency` so a stopped robot is never asked to move again. | A at 0; `stuck = a in`; curtain at 3 s | all of it: A moving in, `Timeout` after and within `MOVE_TIMEOUT`, `Stop`, `Alarm`, then `LockIn(CurtainBroken)` with no `LockOut(Stop(A))`; nothing after | none (it checks T17, and `CurtainBroken` ignored in `Emergency`) |
+| S17 | The cell is reset after a curtain stop, with a robot queued (E2; P1, P4, P7) | S2 carried on past the stop: A is stopped in the zone with B queued behind it, and the operator resets the cell at 3 s. The coordinator leaves `Emergency` keeping A as holder and tells it to leave (T19); A drives out (T23) and only its own `Clear` releases the zone (T6), so B is granted it at that moment and not before (T13). B then does its job, so the cell is back in service. | A at 0, B at 0.5 s; work 3 s; curtain at 1.5 s; reset at 3 s | all of it: A stopped in the zone, then the reset, `LockOut(Resume(A))`, A's exit, and `LockOut(Granted(B))` only after `In(A, Clear)` and within `RESET_LIMIT` of the reset; then B's whole cycle | T19, T23 |
+| S18 | A request made while the cell is blocked is served after the reset (E2; P1, P7) | The curtain breaks with the zone free, so `Emergency` is latched with no holder (T18). A is dispatched 1.5 s later and requests the zone: the coordinator queues that request instead of ignoring it (T22), which is what keeps A from waiting in `Waiting` for ever. On reset there is nobody to clear, so the zone goes straight to the robot that was waiting (T21), within `RESET_LIMIT`. | curtain at 0.5 s, A at 2 s, reset at 4 s | all of it: the break with no stop, A's `Request` answered by nothing, then the reset and `LockOut(Granted(A))` within `RESET_LIMIT`; then A's whole cycle | T21, T22 |
+| S19 | The cell is reset with nothing to clear and nobody waiting (E2; P1, P2, P7) | The simplest of the three reset paths (T20): the curtain breaks while the zone is free, and the reset finds no holder and an empty queue, so the token is simply free again and nothing is sent. No single line can show that, so the scenario proves it by dispatching A afterwards and showing an ordinary complete cycle -- which before the reset would have been queued and never granted, as S14 shows. | curtain at 0.5 s, reset at 2 s, A at 3.5 s | all of it: the break, the reset answered by nothing, then A's whole cycle with its `GRANT_LIMIT` and `ZONE_LIMIT` bounds | T20 |
 
 To test more, add a scenario file and its expected log: one test runs every
 file in the folder.
 
-Each transition has an id in SPEC.md, section 3.3: T1 to T9, T15 and T16 for
-the robot, T10 to T14, T17 and T18 for the coordinator. The last column gives
+Each transition has an id in SPEC.md, section 3.3: T1 to T9, T15, T16 and T23
+for the robot, T10 to T14 and T17 to T22 for the coordinator. The last column gives
 the transitions each scenario adds to those before it: together, S1, S2, S3,
-S4, S7, S8, S9 and S14 take all of the transitions (T1–T18), and every state is
-reached (`Stopped` and `Emergency` by S2, S3, S7, S8, S9 and S14). S5 and S6 add no
+S4, S7, S8, S9, S14, S17, S18 and S19 take all of the transitions (T1–T23), and
+every state is reached (`Stopped` and `Emergency` by S2, S3, S7, S8, S9 and
+S14, and left again by S17, S18 and S19). S5 and S6 add no
 transition; they add journeys and concurrency. S10 and S11 add no transition
 either; they challenge properties the others leave slack: S10 brings P2 and P3
 close to their bounds (in the other scenarios a request waits at most about
@@ -125,7 +129,17 @@ coordinator's side of the fault -- they take `T17` without being able to show
 it (section 1, Limitations) -- so S16 breaks the curtain after the alarm, where
 the latch does become visible: the break is logged and no stop answers it. S16
 is also the only scenario in which the coordinator receives a message while
-already in `Emergency`. The coverage
+already in `Emergency` and stays there. S17 to S19 add the reset (E2) and the
+five transitions it needs: S17 takes T19 and T23, the path that matters most,
+since it is the one where a robot is stopped *inside* the zone and the reset
+must get it out before anyone else may enter -- its log pins that down by
+requiring `LockOut(Granted(B))` to come after `In(A, Clear)`; S18 takes T22 and
+T21, the request queued while the cell was blocked and then served; and S19
+takes T20, the reset with nothing to clear, which sends nothing at all, so what
+its log shows is that the cell is in service again afterwards -- a dispatch
+granted at once -- where before the reset the same dispatch would have been
+queued and never granted (S14). It does not distinguish T20 from T21, whose
+log would read the same; with an empty queue the two do the same thing. The coverage
 is designed, not measured: each expected log names the messages of the
 transitions its scenario adds, so a scenario that missed one would fail.
 
@@ -183,11 +197,12 @@ Unit tests complement the scenarios:
 
 - `tests/test_robot_controller.py`: M1, transition by transition and exhaustive sneak paths; the normal, dwell, stop and move-timeout run loops. T15 and T16 are also checked for robot B, since the log drops the robot inside `Alarm(...)` and the coordinator ignores an `Alarm` from a non-holder: no scenario would catch a controller that always raised `Alarm(A)`.
 - `tests/test_coordinator.py`: M2, transitions and guards with exhaustive sneak paths; the FIFO hand-over and emergency latch.
-- `tests/test_robot_hardware.py`: the fake hardware (D3): `Dispatch` passed on as `Job`, travel/work sensor events, `Move(Out)` cancelling `Done`, `Stop`, and stuck drives.
-- `tests/test_cell.py`: the assembler (D1, D3, D11): the five threads start and end on `stop`, the curtain reaches the coordinator, and a dispatch reaches the controller through the robot's hardware.
+- `tests/test_robot_hardware.py`: the fake hardware (D3): `Dispatch` passed on as `Job`, travel/work sensor events, `Move(Out)` cancelling `Done`, `Stop`, stuck drives, and that only a `Reset` releases the drive latch a `Stop` set (D12) -- without which the reset of E2 would deadlock, the `Move(Out)` being dropped and no `Clear` ever coming.
+- `tests/test_cell.py`: the assembler (D1, D3, D11): the five threads start and end on `stop`, the curtain reaches the coordinator, and a dispatch reaches the controller through the robot's hardware; and `stop()` records a thread that outlives its join, while a clean run records no failure at all, so that check has meaning.
 - `tests/test_scenario_parser.py`: the scenario-file format of section 3.3, including defaults, and the parser's error on a malformed line.
+- `tests/test_cell.py` also covers the reset end to end through `Cell` (E2, D12): A stopped in the zone by the curtain, then reset, `Resume`, and the zone released again.
 - `tests/test_scenario_runner.py`: the run length of section 3.2: a scenario whose only input is a curtain break still runs for `ZONE_LIMIT` + 2 s from the start, and never ends before the curtain.
-- `tests/test_infra.py`: log rendering (Table 4), the log's time order (D8), the speed rule (D9) and the bounded inboxes (D1).
+- `tests/test_infra.py`: log rendering (Table 4), the log's time order (D8), the speed rule (D9), the bounded inboxes (D1), and the failure reporting that goes with them: an inbox that stays full is recorded and stops the run rather than ending a component's thread, and `fail` records what went wrong with its time, beside the log and not in it.
 
 ### 3.2 The fake environment
 
@@ -204,6 +219,16 @@ reported (a robot that leaves on its dwell timer, S4 and S10, never reports
 `Done` after it); on `Stop` it halts and cancels any pending `Done`; unless the scenario
 makes a drive stuck on entry or exit (`stuck = a in` for S3, `stuck = a out`
 for S9).
+
+It also presses the reset (`Reset`, E2), which goes to the coordinator and to
+both drives (SPEC.md, D12). The drives are sent it first, and that order is the
+reason the reset cannot deadlock: the coordinator answers a reset by sending
+`Resume` to the holder, whose controller answers with `Move(Out)`, so the
+earliest that move can reach a drive's inbox is two hops later -- the latch is
+always already released when it arrives, by FIFO alone and with no timing
+assumption. A reset is not checked against the curtain's beam, which is not
+modelled (SPEC.md, section 2.4): the operator is trusted to have cleared the
+cell before pressing it.
 
 A run ends when no operator action is still planned and `ZONE_LIMIT` + 2 s has
 passed since the last dispatch, or since the start of the run when there is no
@@ -229,6 +254,7 @@ work = 500                 # a job in the zone takes 500 ms (default WORK_TIME, 
 dispatch a at 0            # robot A is dispatched a job at 0 ms
 dispatch b at 2000         # robot B is dispatched a job at 2000 ms
 curtain at 1500            # the light curtain is broken at 1500 ms (default: never)
+reset at 3000              # the operator resets the cell at 3000 ms (default: never)
 stuck = a in               # robot a or b fails to confirm move 'in' or 'out' (default: none)
 ```
 
@@ -246,7 +272,13 @@ The messages, and the form each takes in the log, are in SPEC.md, Table 4. To
 write an expected log, follow the scenario through the state machines (SPEC.md,
 section 3.3): each message a controller receives (`In`) is followed by the
 outputs of the transition it triggers, in the order the state machine lists
-them. A robot's `Request` is followed by the coordinator's `LockOut(Granted(…))`
+them. A `GRANT_LIMIT` or `ZONE_LIMIT` bound is measured from the robot's
+`In(X, Job)`, not from its `Out(X, Request)`: P2 and P3 are written from the
+`Request`, so measuring from the `Job` starts the clock one message earlier and
+makes the bound stricter than the property asks, which is the safe direction.
+Every expected log here does it that way.
+
+A robot's `Request` is followed by the coordinator's `LockOut(Granted(…))`
 if the token is free, and its `Release` by the next robot's
 `LockOut(Granted(…))` if one is waiting; the robot's own received `Granted` is
 left out, as Table 4 explains. S1's expected log, complete, is the worked
@@ -325,6 +357,7 @@ the actual logs before widening this. Then:
 | `GRANT_LIMIT` | 9 000 ms | SPEC.md, P2 | the longest from a request to the zone being granted |
 | `ZONE_LIMIT` | 11 000 ms | SPEC.md, P3 | the longest from a request to the robot being in the zone |
 | `MOVE_TIMEOUT` | 2 000 ms | SPEC.md, P6 | the longest allowed for a move (in or out) to be confirmed by its sensor |
+| `RESET_LIMIT` | 2 000 ms | SPEC.md, P7 | the longest from a reset to the zone being available again |
 | `TRAVEL` | 1 000 ms | here; `robot_hardware.py` | fake hardware: time a robot takes to move in or out, unless the scenario says otherwise |
 | `WORK_TIME` | 500 ms | here; `robot_hardware.py` | fake hardware: time a job in the zone takes, unless the scenario says otherwise |
 | `speed` | 5 | here; `scenario_runner.py` | how much faster than real time the tests run (must divide 1000) |

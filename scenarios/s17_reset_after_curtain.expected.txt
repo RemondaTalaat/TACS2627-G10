@@ -1,0 +1,38 @@
+# Expected log of S17 (E2; P1, P4, P7; T19, T23). Written from SPEC.md M1
+# (T1-T3, T7, T23, T6) and M2 (T10, T11, T14, T19, T13), and from E2; never
+# from the program's output. The two things it pins down: no LockOut(Granted(B))
+# may appear before In(A, Clear), because the token stays with A until its own
+# sensor says it is out; and the zone is available again within RESET_LIMIT of
+# the reset.
+In(A, Job)
+Out(A, Request)
+LockOut(Granted(A))
+Out(A, Move(In))
+Out(A, StartTimer(2000))
+In(B, Job)
+Out(B, Request)
+In(A, InZone)
+Out(A, StartTimer(5000))
+t1: LockIn(CurtainBroken)
+LockOut(Stop(A))
+Out(A, Stop)                within 1000 of t1     # P4: STOP_LIMIT
+Out(A, StopTimer)
+t2: LockIn(Reset)
+LockOut(Resume(A))
+Out(A, Move(Out))
+Out(A, StartTimer(2000))
+In(A, Clear)
+Out(A, StopTimer)
+Out(A, Release)
+LockOut(Granted(B))         within 2000 of t2     # P7: RESET_LIMIT
+Out(B, Move(In))
+Out(B, StartTimer(2000))
+In(B, InZone)
+Out(B, StartTimer(5000))
+In(B, Done)
+Out(B, StopTimer)
+Out(B, Move(Out))
+Out(B, StartTimer(2000))
+In(B, Clear)
+Out(B, StopTimer)
+Out(B, Release)

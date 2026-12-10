@@ -43,9 +43,12 @@ def both_in_zone(log: list[Entry]) -> bool:
     counts partial presence as being in the zone, and the coordinator latches
     ``Emergency`` (D7) exactly because the zone stays occupied. So a stopped
     robot stays in the zone for the rest of the log, and anything entering after
-    it breaks P1 and the second half of P4. Nothing may legitimately follow,
-    since resetting the cell is out of scope (section 2.4); if a reset is ever
-    modelled, its event is what clears a stopped robot.
+    it breaks P1 and the second half of P4. The reset of E2 needs no exception
+    here, and that is by design (D12): a reset does not declare the robot out,
+    it tells the robot to leave, so the window closes on the same
+    ``In(X, Clear)`` as every other exit (S17). An earlier draft of this oracle
+    expected to need a reset event to clear a stopped robot; the design chosen
+    for E2 made that unnecessary, which is a good sign for it.
 
         # Verifies: P1 (even partially), P4 (no robot enters after a stop)
     """

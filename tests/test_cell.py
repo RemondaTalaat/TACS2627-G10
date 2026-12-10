@@ -97,3 +97,28 @@ def test_a_clean_run_records_no_failure() -> None:
     assert _wait_for(ctx, "In(A, Job)")
     cell.stop()
     assert ctx.failures() == []
+
+
+def test_reset_reaches_the_coordinator_and_releases_the_drives() -> None:
+    """E2/D12: one operator action, delivered to the coordinator (which logs it
+    and decides what follows) and to each drive (which releases its latch). The
+    whole path is exercised: A is stopped in the zone by the curtain, and after
+    the reset it leaves and releases the zone.
+
+        # Verifies: D12, E2 (the reset path end to end, through Cell)
+    """
+    cell, ctx = _cell()
+    cell.start()
+    try:
+        cell.dispatch(Robot.A)
+        assert _wait_for(ctx, "In(A, InZone)", 4000)
+        cell.curtain_broken()
+        assert _wait_for(ctx, "Out(A, Stop)")
+        cell.reset()
+        assert _wait_for(ctx, "LockIn(Reset)")
+        assert _wait_for(ctx, "LockOut(Resume(A))")
+        # the drive answered the Move(Out), so the zone is released again
+        assert _wait_for(ctx, "Out(A, Release)", 4000)
+    finally:
+        cell.stop()
+    assert ctx.failures() == []

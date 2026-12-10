@@ -9,11 +9,12 @@ Behaviour (SPEC.md, section 3.4, Table 5; TEST.md, section 3.2):
 - after entering -> after ``work`` ms   -> ``Done``
 - ``Move(Out)``  -> after ``travel`` ms -> ``Clear``; cancel any pending ``Done``
 - ``Stop``       -> halt: no further sensor events
+- ``Reset``      -> release that halt: the drive answers commands again (E2, D12)
 
 It logs nothing: its messages are logged by the controller at the other end
 (messages.py, the logging rule).
 
-    # Implements: D3
+    # Implements: D3, D12
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from .messages import (
     Message,
     Motion,
     Move,
+    Reset,
     Robot,
     Stop,
 )
@@ -80,6 +82,12 @@ class RobotHardware:
                 # just a stop-flag poll (the deadline is still in the future).
                 if deadline is not None and self.ctx.now_ms() >= deadline:
                     pending, deadline = self._report(pending)
+                continue
+            if isinstance(command, Reset):
+                # E2, D12: a Stop latches the drive and only the operator's reset
+                # releases it. Handled before the `halted` guard below, which is
+                # what a latched drive would otherwise drop it on.
+                halted, pending, deadline = False, None, None
                 continue
             if halted:
                 continue

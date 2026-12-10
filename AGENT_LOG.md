@@ -630,6 +630,62 @@ The AI carried out the implementation, while my role was to understand the chang
 - [x] **P2 and P3 limitations:** The analysis established why S10 achieves the maximum possible wait under the current scenario construction rules. The residual risk of accepting an implementation approximately 1.4 seconds slower than specified is documented in TEST.md, Section 1.
 
 ---
+## 2026-12-10, later: the reset (E2), and the last review findings
+
+**Member:** Remonda. **Tool / model:** Claude Opus 5.5 (repository attached).
+
+- **Goal:** close the findings still open above, then add what I judged was
+  actually missing: a reset after an emergency.
+- **Context:** SPEC.md, TEST.md, CLAUDE.md and those open items.
+- **Asked:** the documentation drift and the wording findings first, then
+  specify and build the reset. The assistant proposed and wrote; I decided.
+
+### What I decided
+
+- **To add the reset at all.** An emergency ending the run for good was the
+  biggest gap left, and section 2.4 excluded it rather than answering it.
+- **That it drives the stopped robot out**, not merely clears the two latches.
+  Of the three ways offered, clearing the latches would have left P1 resting on
+  the operator having emptied the zone by hand; keeping the token with the
+  holder until its own `Clear` releases it (T19, T23, then T6 and T12 or T13)
+  makes P1 hold by construction, and needed no change to the P1 oracle.
+- **That a `Request` during an emergency is queued, not lost** (T22): a lost
+  `Job` leaves a robot `Idle`, a lost `Request` leaves it `Waiting` for ever.
+  That decision is what turned up T21, the reset with nobody to clear but
+  somebody waiting.
+- **P7, `RESET_LIMIT` = 2 s**, derived from the holder's exit, rather than a
+  flow with no bound; and **P4 reworded** for a holder already `Stopped`, which
+  the code-blind session had questioned.
+
+### What I checked
+
+- Test first: the scenarios and their expected logs before any code, failing on
+  the missing lines and not on something else.
+- Three mutations, each reverted. T19 handing the zone on without clearing the
+  holder fails S17 **on P1**, which is the reset's whole safety claim; T22
+  removed fails S18; a drive that keeps its latch fails S17 on a `Timeout`
+  where `Clear` belongs.
+- `tracecheck` ignores the gap between two adjacent lines, so I had
+  `Out(X, Stop)` and `Out(X, Alarm)` bounded in S3, S9, S13, S15 and S16: a
+  stop logged 1 s late now fails all five, and passed before.
+- 128 tests, `ruff` and `mypy` clean, every reachable branch exercised.
+
+### Still open
+
+- [x] **S17 to S19's expected logs** have had the code-blind re-derivation,
+      as S16's did. S17's matches ours line for line, and that session, given
+      only the specification, reached the same answer to the question the whole
+      reset turns on -- that the other robot may be granted the zone only after
+      `In(A, Clear)` -- citing E2, M2's shape, section 3.3 and P1. S18 and S19
+      match too, bar a label: ours anchors P2 on `In(A, Job)` and theirs on
+      `Out(A, Request)`, which is how S10 already does it. It raised two things
+      for us to decide: whether `RESET_LIMIT` should budget for the message
+      hops, as none of our derived bounds does, and that Table 5 does not say
+      whether a reset forgets the job a `Stop` interrupted (the code does).
+- [ ] **`RETROSPECTIVE.md`**: the rotation table and three of the reflections.
+
+---
+
 ## Rejected or corrected, per member
 
 Section 7 asks each of us for at least two, in our own words.

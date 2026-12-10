@@ -11,7 +11,7 @@ import threading
 from collections.abc import Callable, Mapping
 
 from .coordinator import Coordinator
-from .messages import CurtainBroken, Dispatch, Robot
+from .messages import CurtainBroken, Dispatch, Reset, Robot
 from .robot_controller import RobotController, Timing
 from .robot_hardware import Config, RobotHardware
 from .run_context import RunContext
@@ -79,6 +79,21 @@ class Cell:
         """The environment breaks the light curtain (D11): send CurtainBroken to
         the coordinator."""
         self.ctx.send(self._to_coordinator, CurtainBroken())
+
+    def reset(self) -> None:
+        """The operator resets the cell after an emergency (E2, D12).
+
+        The drives are released first, then the coordinator is told. That order
+        is not a nicety: the coordinator answers a reset by sending ``Resume``
+        to the holder, whose controller answers with ``Move(Out)``, so the
+        earliest that ``Move`` can reach a drive's inbox is two hops after the
+        reset was delivered to it. Putting ``Reset`` on the drive's inbox first
+        therefore guarantees, by FIFO alone, that the latch is released before
+        the move arrives -- no timing assumption needed.
+        """
+        for robot in Robot:
+            self.ctx.send(self._to_hardware[robot], Reset())
+        self.ctx.send(self._to_coordinator, Reset())
 
     def stop(self) -> None:
         """Set the stop flag and join every thread. Every join is bounded, so a

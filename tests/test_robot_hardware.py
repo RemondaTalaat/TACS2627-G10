@@ -33,6 +33,7 @@ from cell.messages import (
     Message,
     Motion,
     Move,
+    Reset,
     Robot,
     Stop,
 )
@@ -173,3 +174,24 @@ def test_a_stuck_drive_withholds_only_its_own_confirmation(
     # 'out' is stuck in the second case; in the first the robot never entered,
     # so the exit move is still confirmed by the clear sensor.
     assert _reported(after) == ([Clear()] if stuck is Motion.IN else [])
+
+
+def test_a_reset_releases_the_halt_and_the_drive_answers_again() -> None:
+    """``Stop`` latches the drive and only ``Reset`` releases it (E2, D12).
+    Without this the reset would deadlock: the coordinator's ``Resume`` would
+    reach the controller, which would send ``Move(Out)``, which a latched drive
+    would drop -- so no ``Clear`` would ever come and the zone would never be
+    released.
+
+        # Verifies: D12 (the drive latch and its release), E2
+    """
+    with _hardware(Config(travel_ms=FAKE_TRAVEL, work_ms=FAKE_WORK)) as (ctx, inbox, out):
+        ctx.send(inbox, Move(Motion.IN))
+        assert _reported(_collect(ctx, out, FAKE_TRAVEL + LATE)) == [InZone()]
+        ctx.send(inbox, Stop())
+        ctx.send(inbox, Move(Motion.OUT))  # dropped: the drive is latched
+        assert _reported(_collect(ctx, out, 2 * FAKE_TRAVEL + LATE)) == []
+        ctx.send(inbox, Reset())  # the operator releases the latch
+        ctx.send(inbox, Move(Motion.OUT))  # and now it moves
+        got = _collect(ctx, out, 4 * FAKE_TRAVEL + FAKE_WORK + 3 * LATE)
+    assert _reported(got) == [Clear()]

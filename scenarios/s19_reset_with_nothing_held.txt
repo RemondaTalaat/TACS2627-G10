@@ -1,0 +1,12 @@
+# S19 (E2; P1, P2, P7; T20): the cell is reset with no robot to clear and
+# nobody waiting, the simplest of the three reset paths (T20). The curtain
+# breaks while the zone is free (T18), the operator resets at 2000, and the
+# zone goes back to being free with nothing sent -- which no log line can show
+# on its own, so the scenario proves it by dispatching A at 3500 and showing a
+# complete, ordinary cycle afterwards. Before the reset that same dispatch
+# would have been queued and never granted, which is what S14 shows.
+travel = 1000
+work = 500
+curtain at 500
+reset at 2000
+dispatch a at 3500

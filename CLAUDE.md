@@ -43,10 +43,9 @@ a property or an expected log to make a test pass.**
 
 ## Conventions
 
-- One small task at a time. Run every test and the linters (`pytest`,
-  `ruff check .`, `mypy src tests scripts`) before reporting a task finished,
-  and report
-  any failure as it is.
+- One small task at a time. Run the one command, `python scripts/check.py`
+  (`pytest`, `ruff check .` and `mypy src tests scripts`), before reporting a
+  task finished, and report any failure as it is.
 - Every timing value is a named constant that matches SPEC.md (required times:
   `MAX_DWELL`, `STOP_LIMIT`, `GRANT_LIMIT`, `ZONE_LIMIT`, `MOVE_TIMEOUT`) or TEST.md (test and
   hardware values: `TRAVEL`, `WORK_TIME`, `speed`, `SLACK`).
@@ -87,6 +86,12 @@ a property or an expected log to make a test pass.**
   hang the run
 
 ## Running
+
+```
+python scripts/check.py        # the one command: pytest, ruff and mypy, each run even if another fails
+```
+
+Each check on its own, when that is what you want:
 
 ```
 pytest                         # runs every scenario through tracecheck; checks P1

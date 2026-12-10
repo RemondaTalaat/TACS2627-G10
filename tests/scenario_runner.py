@@ -36,13 +36,14 @@ class Scenario:
     work_ms: int = WORK_TIME
     dispatches: list[tuple[Robot, int]] = field(default_factory=list)
     curtain_ms: int | None = None
+    reset_ms: int | None = None
     stuck: tuple[Robot, Motion] | None = None
 
 
 def parse_scenario(text: str) -> Scenario:
     """Parse a scenario file (TEST.md, section 3.3). Lines:
     ``travel = N`` | ``work = N`` | ``dispatch a at N`` | ``curtain at N`` |
-    ``stuck = a in``; ``#`` starts a comment."""
+    ``reset at N`` | ``stuck = a in``; ``#`` starts a comment."""
     sc = Scenario()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
@@ -56,6 +57,8 @@ def parse_scenario(text: str) -> Scenario:
             sc.dispatches.append((_ROBOTS[m.group(1)], int(m.group(2))))
         elif m := re.fullmatch(r"curtain\s+at\s+(\d+)", line):
             sc.curtain_ms = int(m.group(1))
+        elif m := re.fullmatch(r"reset\s+at\s+(\d+)", line):
+            sc.reset_ms = int(m.group(1))
         elif m := re.fullmatch(r"stuck\s*=\s*([ab])\s+(in|out)", line):
             sc.stuck = (_ROBOTS[m.group(1)], _MOTIONS[m.group(2)])
         else:
@@ -103,15 +106,19 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
     }
     cell = Cell(ctx, timing, configs)
 
-    # The operator's whole script, in time order: a robot to dispatch to, or
-    # None for the curtain. A dispatch planned for the same instant as the
-    # curtain goes first (the sort is stable).
-    script: list[tuple[int, Robot | None]] = [(at, robot) for robot, at in scenario.dispatches]
+    # The operator's whole script, in time order: ("dispatch", robot), or
+    # ("curtain", None), or ("reset", None). A dispatch planned for the same
+    # instant as the curtain or the reset goes first (the sort is stable).
+    script: list[tuple[int, str, Robot | None]] = [
+        (at, "dispatch", robot) for robot, at in scenario.dispatches
+    ]
     if scenario.curtain_ms is not None:
-        script.append((scenario.curtain_ms, None))
+        script.append((scenario.curtain_ms, "curtain", None))
+    if scenario.reset_ms is not None:
+        script.append((scenario.reset_ms, "reset", None))
     script.sort(key=lambda action: action[0])
     last_dispatch = max((at for _, at in scenario.dispatches), default=0)
-    last_action = max((at for at, _ in script), default=0)
+    last_action = max((at for at, _, _ in script), default=0)
     # The margin applies to the last operator action too, not only the last
     # dispatch: an action timed at the end of the run would otherwise be played
     # and the threads stopped in the same instant, with no time to receive it.
@@ -121,11 +128,14 @@ def run(scenario: Scenario, speed: int) -> list[Entry]:
 
     cell.start()
     try:
-        for at, robot in script:
+        for at, what, robot in script:
             _wait_until(ctx, at, speed)
-            if robot is None:
+            if what == "curtain":
                 cell.curtain_broken()
+            elif what == "reset":
+                cell.reset()
             else:
+                assert robot is not None
                 cell.dispatch(robot)
         _wait_until(ctx, end_ms, speed)
     finally:

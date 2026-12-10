@@ -117,6 +117,22 @@ class CurtainBroken:
     """The light curtain was broken (D11)."""
 
 
+# --- environment -> coordinator, and -> each robot's hardware ------------
+@dataclass(frozen=True)
+class Reset:
+    """The operator resets the cell after an emergency (E2, D12). The
+    coordinator decides what follows; each robot's hardware releases the drive
+    latch its ``Stop`` set."""
+
+
+# --- coordinator -> a controller -----------------------------------------
+@dataclass(frozen=True)
+class Resume:
+    """The cell is reset and this robot still holds the zone: leave it."""
+
+    robot: Robot
+
+
 # --- a controller's own timer (self-messages) ----------------------------
 @dataclass(frozen=True)
 class StartTimer:
@@ -148,6 +164,8 @@ Message = (
     | Alarm
     | Granted
     | CurtainBroken
+    | Reset
+    | Resume
     | StartTimer
     | StopTimer
     | Timeout
@@ -193,6 +211,10 @@ def lock_core(msg: Message) -> str:
     match msg:
         case Granted(robot):
             return f"Granted({robot})"
+        case Resume(robot):
+            return f"Resume({robot})"
+        case Reset():
+            return "Reset"
         case Stop(robot) if robot is not None:
             return f"Stop({robot})"
         case CurtainBroken():

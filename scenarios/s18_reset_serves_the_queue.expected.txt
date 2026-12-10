@@ -1,0 +1,21 @@
+# Expected log of S18 (E2; P1, P7; T21, T22). Written from SPEC.md M2 (T18,
+# T22, T21) and M1 (T1-T4, T6), and from E2; never from the program's output.
+# The break is logged with no stop, since nobody holds the zone (T18); A's
+# Request is logged and nothing answers it while the cell is blocked; and the
+# grant comes with the reset, not before it.
+LockIn(CurtainBroken)
+In(A, Job)
+Out(A, Request)
+t2: LockIn(Reset)
+LockOut(Granted(A))         within 2000 of t2     # P7: RESET_LIMIT
+Out(A, Move(In))
+Out(A, StartTimer(2000))
+In(A, InZone)
+Out(A, StartTimer(5000))
+In(A, Done)
+Out(A, StopTimer)
+Out(A, Move(Out))
+Out(A, StartTimer(2000))
+In(A, Clear)
+Out(A, StopTimer)
+Out(A, Release)

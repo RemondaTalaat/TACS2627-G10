@@ -24,6 +24,8 @@ from cell.messages import (
     Move,
     Release,
     Request,
+    Reset,
+    Resume,
     Robot,
     StartTimer,
     Stop,
@@ -59,12 +61,18 @@ def test_core_rejects_a_coordinator_message() -> None:
         core(Granted(A))
     with pytest.raises(ValueError, match="controller-logged"):
         core(CurtainBroken())
+    with pytest.raises(ValueError, match="controller-logged"):
+        core(Reset())
+    with pytest.raises(ValueError, match="controller-logged"):
+        core(Resume(A))
 
 
 def test_lock_core_renders_every_coordinator_message() -> None:
     assert lock_core(Granted(A)) == "Granted(A)"
     assert lock_core(Stop(robot=A)) == "Stop(A)"
     assert lock_core(CurtainBroken()) == "CurtainBroken"
+    assert lock_core(Resume(A)) == "Resume(A)"  # E2: the holder is told to leave
+    assert lock_core(Reset()) == "Reset"  # logged by the coordinator as received
 
 
 def test_lock_core_rejects_a_controller_message() -> None:

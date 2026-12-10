@@ -9,5 +9,5 @@ t1: Out(B, StartTimer(2000))
 In(A, Job)
 Out(A, Request)
 In(B, Timeout)              after 2000 of t1  within 2000 of t1    # P6: MOVE_TIMEOUT
-Out(B, Stop)
-Out(B, Alarm)
+Out(B, Stop)                within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT
+Out(B, Alarm)               within 2000 of t1    # P6: stopped and alarmed at MOVE_TIMEOUT

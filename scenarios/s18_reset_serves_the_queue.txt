@@ -1,0 +1,13 @@
+# S18 (E2; P1, P7; T21, T22): a request made while the cell is blocked is not
+# lost. The curtain breaks with the zone free, so Emergency is latched with no
+# holder (T18). Robot A is dispatched 1500 ms later and requests the zone: the
+# coordinator queues that request instead of ignoring it (T22), which is what
+# keeps A from waiting in its Waiting state for ever. On reset there is no
+# holder to clear, so the zone becomes available at once and goes straight to
+# the robot that was waiting (T21), within RESET_LIMIT (P7). A then does its
+# job normally.
+travel = 1000
+work = 500
+curtain at 500
+dispatch a at 2000
+reset at 4000
