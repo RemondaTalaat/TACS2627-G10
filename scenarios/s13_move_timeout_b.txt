@@ -3,9 +3,12 @@
 # Robot B takes the zone and its in-zone sensor never reports (stuck = b in);
 # robot A is queued behind it. On MOVE_TIMEOUT, B's controller stops B's drive
 # and raises Alarm; the coordinator must latch Emergency keeping B, the
-# holder, so A is never granted the zone. In every other move-timeout
-# scenario the holder is A, so the alarm's holder guard (T17, M2) is only
-# checked for one robot without this.
+# holder, so A is never granted the zone. What this log can show is B's own
+# T15 path on the real threads, with A queued behind it and never granted;
+# it cannot show the coordinator latching Emergency, because A stays queued
+# and nothing more is logged whether or not the Alarm was acted on. The
+# alarm's holder guard (T17, M2) is checked for both robots by the unit
+# tests in tests/test_coordinator.py (TEST.md, section 1, Limitations).
 travel = 1000
 work = 500
 dispatch b at 0

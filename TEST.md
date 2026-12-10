@@ -37,7 +37,16 @@ right, not proof for every interleaving of the threads. Only the broken curtain
 and a drive that fails to confirm a move (in or out) are simulated as faults;
 lost or duplicated messages and other sensor faults are not simulated. A
 message out of protocol in a part of the log that an expected log skips (`...`)
-may go unseen, unless it also breaks P1.
+may go unseen, unless it also breaks P1. And one transition is taken by a
+scenario without being observable in its log: after a move-timeout `Alarm` the
+robot is `Stopped` and never releases the zone, so a coordinator that ignored
+the `Alarm` -- that had no `T17` at all -- would produce exactly the log S3, S9,
+S13 and S15 expect (checked by deleting `T17`: all four still pass). `T17` is
+therefore verified by the unit tests (`tests/test_coordinator.py`, with either
+robot as holder), not by those scenarios. A scenario that broke the curtain
+*after* the alarm would make it observable: latched in `Emergency` the break is
+logged with no `LockOut(Stop(...))` after it, while a coordinator still `Held`
+would send one.
 
 
 ## 2. Test scenarios
@@ -88,7 +97,9 @@ that uses `stuck = b in`; S14 breaks the curtain while the token is free,
 the one case where P4's second half has to hold with no robot to stop, which is
 the only scenario that takes T18; and S15 repeats S9's exit failure for robot
 B, with A queued, so B's move-out timeout and its alarm are exercised end to
-end. The coverage
+end. What none of the four move-timeout scenarios adds is a *check* of the
+coordinator's side of the fault: they take `T17` but cannot show it (section 1,
+Limitations). The coverage
 is designed, not measured: each expected log names the messages of the
 transitions its scenario adds, so a scenario that missed one would fail.
 

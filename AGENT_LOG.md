@@ -431,6 +431,48 @@ thing.
 
 ---
 
+## 2026-12-03: B-side P6 scenarios and the B `T17` unit case
+
+**Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
+
+*Recorded from `test/p6-b-side`, which was not merged: the scenarios it added
+as S12 and S13 reached `main` under the names S13 and S15, from the 12-03
+session above, with a `GRANT_LIMIT` bound the branch's logs did not have, and
+its `Held(B, (A,))` + `Alarm(B)` unit case is already in
+`tests/test_coordinator.py`. The branch is closed; the entry is kept for the
+finding below, which `main` still carried until this branch corrected it.*
+
+- **Goal:** close the gap that P6's move-timeout path was only exercised with
+  robot A, and make the B-side coordinator claim testable rather than merely
+  asserted.
+- **Context:** SPEC.md (M1 T15/T16, M2 T17, P6, P1), TEST.md S3/S9, and the
+  review note that no scenario exercised B's move-timeout alarm.
+- **Asked:** add `stuck = b in` and `stuck = b out` scenarios with expected
+  logs written from the specification, update TEST.md, and then review whether
+  the new scenarios are redundant with the existing unit tests.
+- **Accepted:** the two scenarios, and kept S3 and S9 as well. The unit tests
+  check the decision functions, but only the scenarios exercise the threaded
+  path and the event log end to end. I checked the expected logs against S3/S9,
+  ran the full suite, and ran both ten times with `REPEAT=10`.
+- **Corrected:** the first draft said the logs show the coordinator latching
+  `Emergency` and keeping B. That is not observable: the queue looks the same
+  whether or not `Emergency` is entered, so the scenarios alone would not catch
+  a coordinator that ignored B's `Alarm`. I corrected TEST.md and the scenario
+  comments, and added a B-side T17 unit case:
+  `Held(B, (A,))` + `Alarm(B)` -> `Emergency(B, (A,))`.
+- **Corrected:** the S13 description called it a "mirror of S9", but it also
+  dispatches A and queues it; S9 does not. Reworded to "S9's exit failure for
+  B, with A queued", so the scenario, its expected log and the test plan agree.
+
+### What I rejected
+
+- **Dropping S3/S9 as redundant.** The review raised whether the B-side
+  scenarios made the A-side ones redundant with the unit tests. I kept all
+  four: the unit tests cover `on_input`, while the scenarios cover the real
+  threads, the hardware fake, the FIFO queue and the log.
+
+---
+
 ## 2026-12-05: verification hardening (parser tests and the unit-test list)
 
 **Member:** Leandro. **Tool / model:** OpenCode / DeepSeek V4.1 Flash Free.
@@ -581,3 +623,11 @@ Section 7 asks each of us for at least two, in our own words.
      D8 is the log order. I rewrote the bullet to name exactly what the file
      verifies: rendering, log order (D8), the speed rule (D9) and the bounded
      inboxes (D1).
+  3. **An overstated coordinator rationale in the B-side P6 scenarios.** The
+     agent's draft claimed their logs showed the coordinator latching
+     `Emergency` and keeping B as holder. The log cannot show that: with or
+     without `Emergency`, A stays queued and no `Granted(A)` follows, so the
+     scenarios would not catch a coordinator that ignored B's `Alarm`. I
+     corrected TEST.md and the scenario comments and required a B-side `T17`
+     unit case, so the coordinator's latch and holder behaviour are actually
+     checked.
